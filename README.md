@@ -13,6 +13,7 @@ La primera vez descarga unos 31 MB. Después funciona sin conexión.
 
 - `index.html`: pantallas, cámara, guía y looks
 - `motor.js`: reconocimiento del lugar y puntuación de encuadres
+- `rastreo.js`: seguimiento de la escena para la guía de apuntado
 - `guia.js`: guía de fotografía por escenarios (recetas, ángulos, errores y luz). Para enseñarle una composición nueva, añade aquí una receta
 - `ia/`: MediaPipe y modelos de visión de Google, DeepLab (zonas de la imagen, ADE20K) y NIMA de idealo, entrenado con fotos puntuadas por personas (todos Apache 2.0)
 - `letra/`: tipografía Outfit (OFL)

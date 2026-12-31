@@ -93,6 +93,8 @@ const FEO={sky:0,tree:0,palm:0,mountain:0,person:0,water:0,sea:0,rock:0,sand:0,r
 const URBE=W('wall|building|house|windowpane|door|column|stairs|stairway|road|sidewalk|car|van|bus|truck|signboard|awning|streetlight|railing|booth|person');
 const SOLO={palm:['la palmera','arbol'],tree:['el árbol','arbol'],tower:['la torre','torre'],skyscraper:['el rascacielos','torre'],boat:['el barco','barco'],ship:['el barco','barco'],sculpture:['la escultura','torre'],fountain:['la fuente','torre']};
 const MOLESTA={wall:'el muro',fence:'la valla',railing:'la barandilla',bannister:'la barandilla',car:'los coches',van:'los coches',truck:'los coches',road:'el suelo',pole:'los postes',streetlight:'los postes',awning:'el toldo',canopy:'el toldo',signboard:'los carteles',ashcan:'la papelera',box:'las cajas'};
+// parte de lo que afea (muro, valla...) que cae dentro de un recuadro
+const MOLESTA_ID=(id,L,name)=>(b,w,h)=>{let t=0,n=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(MOLESTA[ADE[id[i]]]!==name)continue;t++;if(x>=b.x*w&&x<(b.x+b.w)*w&&y>=b.y*h&&y<(b.y+b.h)*h)n++}return t?n/t:0};
 const zt=document.createElement('canvas');zt.width=zt.height=321;const zx=zt.getContext('2d',{willReadFrequently:true});
 const zones=(c,m,vote)=>{if(!ai?.seg)return null;zx.imageSmoothingQuality='high';zx.drawImage(c,0,0,321,321);const R=ai.seg.segment(zt),a=R.confidenceMasks[0].getAsFloat32Array(),{w,h,L,Q}=m,n=w*h,id=new Uint8Array(n),part={};
   for(let y=0;y<h;y++)for(let x=0;x<w;x++)id[y*w+x]=Math.round(a[Math.min(320,(y+.5)/h*321|0)*321+Math.min(320,(x+.5)/w*321|0)]*255);R.close();
@@ -120,7 +122,7 @@ const zones=(c,m,vote)=>{if(!ai?.seg)return null;zx.imageSmoothingQuality='high'
     const main=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0],side=x0<2||x1>w-3;objs.push({...o,name:SOLO[main][0],kind:SOLO[main][1],zona:true,p:1,imp:clamp(.55+against*.4+Math.sqrt(A/n)*.5,0,1.1)*(side?.45:1)})}
   // escenario según lo que ocupa cada zona
   const add=(k,v)=>vote[k]=(vote[k]||0)+v;if(sum('sea','sand','water','lake')>.12)add('costa',.8);if(sum('mountain','hill')>.07)add('montana',.8);if(built>.18)add('edificio',.7);if(built>.06&&sum('road','sidewalk','car','bus','van')>.18)add('calle',.7);if(part.sky>.2&&built<.12&&sum('sidewalk','car','bus')<.1)add('paisaje',.75);
-  m.skyMap=sky;m.sky=sky.reduce((a,b)=>a+b,0)/n;m.Ik=integral(sky,w,h);m.Iu=integral(U,w,h);m.Ia=integral(As,w,h);m.U=U;return{objs,name,line:line/h}};
+  m.skyMap=sky;m.sky=sky.reduce((a,b)=>a+b,0)/n;m.Ik=integral(sky,w,h);m.Iu=integral(U,w,h);m.cosa=k=>MOLESTA_ID(id,L,k);m.Ia=integral(As,w,h);m.U=U;return{objs,name,line:line/h}};
 const look=c=>{const m=maps(c),objs=[],vote={};let faces=[];
   if(ai){for(const d of ai.det.detect(c).detections){const g=d.categories[0],n=N[g.categoryName],b=d.boundingBox;if(!n)continue;const o={x:clamp(b.originX/c.width,0,1),y:clamp(b.originY/c.height,0,1),name:n[0],kind:n[1],p:g.score};
       o.w=Math.min(1-o.x,b.width/c.width);o.h=Math.min(1-o.y,b.height/c.height);const area=o.w*o.h;if(area<.0025)continue;o.imp=IMP[n[1]]*(.45+.55*g.score)*clamp(.45+Math.sqrt(area)*1.6,0,1.15);
@@ -199,7 +201,7 @@ const judge=(v,b,ratio,site,goal,subs)=>{const m=v.m,why={},R=RULE[site.id],size
   why.borde=-sides.reduce((a,q)=>a+(q.edge?0:Math.max(0,q.d-.85)),0)*.75;why.limpio=clamp(.45-.7*e/(s||1),-.7,.35);
   // remates cortados: hay cielo por encima, pero el borde superior pasa por mitad del edificio, árbol o montaña
   if(m.sky>.06&&b.y>.03){let n=0;const y=Math.round(b.y*m.h),x0=Math.round(b.x*m.w),x1=Math.round((b.x+b.w)*m.w);for(let x=x0;x<x1;x++)if(!m.skyMap[Math.min(m.h-1,y)*m.w+x]&&m.skyMap[Math.max(0,Math.round(y*.35))*m.w+x])n++;const q=n/Math.max(1,x1-x0);if(q>.02)why.remate=-(q<.92?.4+1.2*q:.25)}
-  if(m.Iu)why.feo=-(v.z?.objs[0]?.imp>.7?6:3.2)*(m.Iu(b)/(area*m.w*m.h))**.85-Math.min(1.2,12*m.Ia(b)/(area*m.w*m.h));
+  if(m.Iu)why.feo=-(v.z?.objs[0]?.imp>.7?6:4.6)*(m.Iu(b)/(area*m.w*m.h))**.85-Math.min(1.2,12*m.Ia(b)/(area*m.w*m.h));
   // horizonte
   let hy=null;if(m.hz){hy=(m.hz.y-b.y)/b.h;if(hy>.04&&hy<.96){const d=Math.min(Math.abs(hy-1/3),Math.abs(hy-2/3));why.horizonte=b.w>.5?(.34-d*2.2):0;if(m.sym>.7&&Math.abs(hy-.5)<.05)why.horizonte=.2}else hy=null}
   if(m.sym>.55&&Math.abs(b.x+b.w/2-.5)<.03)why.simetria=.4*m.sym;
@@ -262,7 +264,7 @@ export const analyse=async(views,goal)=>{const vs=[];for(const c of views){vs.pu
   pick.sort((a,b)=>b.score-a.score);
   const lead=pick[0],L0=light(vs[lead.vi].m,lead.main?.o.kind!=='punto'?lead.main?.o:null),used={};
   const shots=pick.map(j=>{const v=vs[j.vi],R=j.R,L=light(v.m,j.main&&j.main.o.kind!=='punto'?j.main.o:null),A=v.c.width/v.c.height;let t=R.n.replace('{s}',j.main?.o.name?.replace(/^(el|la) /,'')||'árbol');t=t[0].toUpperCase()+t.slice(1);if(used[t])t+=RATIO[j.ratio]>1?', en horizontal':RATIO[j.ratio]<1?', en vertical':', en cuadrado';for(let n=2,b=t;used[t];n++)t=b+' '+n;used[t]=1;
-    const tips=[R.how],fuera=v.z&&v.m.Iu(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.2?Object.entries(v.z.name).filter(q=>q[1]>.02).sort((a,b)=>b[1]-a[1]).slice(0,2).map(q=>q[0]):[];if(fuera.length)tips.push('deja fuera '+fuera.join(' y '));if(A<1&&RATIO[j.ratio]>=1.5)tips.push('gira el móvil en horizontal');if(LUZ[L.id]&&R.n!=='Silueta')tips.push(LUZ[L.id]);
+    const tips=[R.how],fuera=v.z&&v.m.Iu(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.2?Object.entries(v.z.name).filter(q=>q[1]>.02&&(q[0]==='lo que asoma por el borde'?v.m.Ia(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.004:q[0]==='la zona en sombra'||q[0]==='los objetos sueltos'?v.m.Iu(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.05:v.m.cosa(q[0])(j.b,v.m.w,v.m.h)<.05)).sort((a,b)=>b[1]-a[1]).slice(0,2).map(q=>q[0]):[];if(fuera.length)tips.push('deja fuera '+fuera.join(' y '));if(A<1&&RATIO[j.ratio]>=1.5)tips.push('gira el móvil en horizontal');if(LUZ[L.id]&&R.n!=='Silueta')tips.push(LUZ[L.id]);
     return{view:j.vi+1,title:t,angle:R.ang+'. '+PLANO[j.type][0].toUpperCase()+PLANO[j.type].slice(1),ratio:j.ratio,x:j.b.x*100,y:j.b.y*100,w:j.b.w*100,h:j.b.h*100,how:tips.join('; ')+'.',why:R.why+'.',avoid:R.no,score:j.score,fit:j.fit,ae:j.ae}});
   const sub=vs[lead.vi].objs[0];
   return{scene:`${SITE[site.id]}${sub&&sub.imp>.4&&!['retrato','grupo'].includes(site.id)?', con '+(sub.kind==='persona'?'gente':sub.name):''}; ${L0.txt}.`,move:molesta(vs[lead.vi],lead)||MOVE[site.id],shots,soft:sharp>SOFT,debug:{site,votes:vs.map(v=>v.vote),fea:pick.map(a=>+ugly(a).toFixed(3)),objs:vs.map(v=>v.objs.map(o=>o.name)),hz:vs.map(v=>v.m.hz),n:all.length,blur:vs.map(v=>+v.blur.toFixed(3))}}};

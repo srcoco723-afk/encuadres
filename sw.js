@@ -1,6 +1,6 @@
 // Guarda la app en el móvil para que funcione sin conexión. Al cambiar archivos, cambia V.
 // GRANDES no se vuelve a descargar en cada versión: si cambia un modelo, dale otro nombre de archivo.
-const V='encuadres-101bd335',G='modelos-1',FILES=["./", "motor.js", "guia.js", "manifest.webmanifest", "icono-192.png"],
+const V='encuadres-7f0ac6d0',G='modelos-1',FILES=["./", "motor.js", "rastreo.js", "guia.js", "manifest.webmanifest", "icono-192.png"],
  GRANDES=["ia/cls.tflite", "ia/det.tflite", "ia/face.tflite", "ia/nima.tflite", "ia/zonas.tflite", "ia/vision_bundle.mjs", "ia/vision_wasm_internal.js", "ia/vision_wasm_internal.wasm", "letra/400.woff2", "letra/500.woff2", "letra/600.woff2"];
 const put=async(c,f)=>{const r=await fetch(new Request(f,{cache:'reload'}));if(!r.ok)throw Error(f);await c.put(f,r)};
 self.addEventListener('install',e=>e.waitUntil((async()=>{const g=await caches.open(G),c=await caches.open(V);
