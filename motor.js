@@ -116,7 +116,7 @@ const zones=(c,m,vote)=>{if(!ai?.seg)return null;zx.imageSmoothingQuality='high'
   const seen=new Uint8Array(n),objs=[];for(let s=0;s<n;s++){const G=SOLO[ADE[id[s]]];if(!G||seen[s])continue;const st=[s];seen[s]=1;let A=0,x0=w,x1=0,y0=h,y1=0,ring=0,air=0;const cnt={},px=[];
     while(st.length){const i=st.pop(),x=i%w,y=i/w|0;A++;px.push(i);cnt[ADE[id[i]]]=(cnt[ADE[id[i]]]||0)+1;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);for(const[a,b]of[[x+1,y],[x-1,y],[x,y+1],[x,y-1]]){if(a<0||b<0||a>=w||b>=h)continue;const k=b*w+a,g=SOLO[ADE[id[k]]];if(g&&g[1]===G[1]){if(!seen[k]){seen[k]=1;st.push(k)}}else{ring++;air+=sky[k]}}}
     if(A/n<.012&&(x0<2||x1>w-3)&&y1<line)for(const i of px)U[i]=As[i]=1;
-    const o={x:x0/w,y:y0/h,w:(x1-x0+1)/w,h:(y1-y0+1)/h},against=air/(ring||1);if(A/n<.012||o.w>.8||y0<2||against<.3)continue;
+    const o={x:x0/w,y:y0/h,w:(x1-x0+1)/w,h:(y1-y0+1)/h},base=line/h+.02;if(o.y<base-.12&&o.y+o.h>base)o.h=base-o.y;const against=air/(ring||1);if(A/n<.012||o.w>.8||y0<2||against<.3)continue;
     const main=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0],side=x0<2||x1>w-3;objs.push({...o,name:SOLO[main][0],kind:SOLO[main][1],zona:true,p:1,imp:clamp(.55+against*.4+Math.sqrt(A/n)*.5,0,1.1)*(side?.45:1)})}
   // escenario según lo que ocupa cada zona
   const add=(k,v)=>vote[k]=(vote[k]||0)+v;if(sum('sea','sand','water','lake')>.12)add('costa',.8);if(sum('mountain','hill')>.07)add('montana',.8);if(built>.18)add('edificio',.7);if(built>.06&&sum('road','sidewalk','car','bus','van')>.18)add('calle',.7);if(part.sky>.2&&built<.12&&sum('sidewalk','car','bus')<.1)add('paisaje',.75);
@@ -199,7 +199,7 @@ const judge=(v,b,ratio,site,goal,subs)=>{const m=v.m,why={},R=RULE[site.id],size
   why.borde=-sides.reduce((a,q)=>a+(q.edge?0:Math.max(0,q.d-.85)),0)*.75;why.limpio=clamp(.45-.7*e/(s||1),-.7,.35);
   // remates cortados: hay cielo por encima, pero el borde superior pasa por mitad del edificio, árbol o montaña
   if(m.sky>.06&&b.y>.03){let n=0;const y=Math.round(b.y*m.h),x0=Math.round(b.x*m.w),x1=Math.round((b.x+b.w)*m.w);for(let x=x0;x<x1;x++)if(!m.skyMap[Math.min(m.h-1,y)*m.w+x]&&m.skyMap[Math.max(0,Math.round(y*.35))*m.w+x])n++;const q=n/Math.max(1,x1-x0);if(q>.02)why.remate=-(q<.92?.4+1.2*q:.25)}
-  if(m.Iu)why.feo=-3.2*(m.Iu(b)/(area*m.w*m.h))**.85-Math.min(1.2,12*m.Ia(b)/(area*m.w*m.h));
+  if(m.Iu)why.feo=-(v.z?.objs[0]?.imp>.7?6:3.2)*(m.Iu(b)/(area*m.w*m.h))**.85-Math.min(1.2,12*m.Ia(b)/(area*m.w*m.h));
   // horizonte
   let hy=null;if(m.hz){hy=(m.hz.y-b.y)/b.h;if(hy>.04&&hy<.96){const d=Math.min(Math.abs(hy-1/3),Math.abs(hy-2/3));why.horizonte=b.w>.5?(.34-d*2.2):0;if(m.sym>.7&&Math.abs(hy-.5)<.05)why.horizonte=.2}else hy=null}
   if(m.sym>.55&&Math.abs(b.x+b.w/2-.5)<.03)why.simetria=.4*m.sym;
@@ -252,8 +252,9 @@ export const analyse=async(views,goal)=>{const vs=[];for(const c of views){vs.pu
   const mu=fin.reduce((s,a)=>s+a.ae,0)/fin.length,sd=Math.sqrt(fin.reduce((s,a)=>s+(a.ae-mu)**2,0)/fin.length)||1;
   for(const a of fin)a.score=a.rule+.32*clamp((a.ae-mu)/Math.max(sd,.08),-2,2)-clamp(a.blur-sharp-.08,0,.4)*3;
   const pick=[],top=Math.max(...fin.map(a=>a.score)),good=fin.filter(a=>a.score===top||(a.score>=Math.max(.65,top*.42)&&a.fit>.35)),fea=ugly(good.find(a=>a.score===top));
-  // una alternativa claramente más fea que la mejor no aporta nada
-  for(let i=good.length;i--;)if(ugly(good[i])>Math.max(.07,fea+.06))good.splice(i,1);
+  // una alternativa claramente más fea que la mejor, o que parte al protagonista, no aporta nada
+  const parte=a=>(vs[a.vi].z?.objs||[]).some(o=>o.imp>.7&&inside(o,a.b)>.04&&(o.x<a.b.x-.02||o.x+o.w>a.b.x+a.b.w+.02||o.y<a.b.y-.02));
+  for(let i=good.length;i--;)if(good[i].score!==top&&(ugly(good[i])>Math.max(.07,fea+.04)||parte(good[i])))good.splice(i,1);
   while(pick.length<5){let b=null,bs=-9;for(const a of good){if(pick.includes(a))continue;let s=a.score;for(const p of pick){if(p.vi===a.vi){const q=iou(p.b,a.b);s-=q*1.5+(q>.62||(p.R===a.R&&q>.35)?9:0)}if(p.ratio===a.ratio)s-=.12;if(p.type===a.type)s-=.14;if(p.main&&a.main&&p.main.o===a.main.o)s-=.12;if(p.R===a.R)s-=.6}if(s>bs){bs=s;b=a}}
     if(!b||bs<-4)break;pick.push(b)}
   // último retoque: desplazar el encuadre lo justo para sacar lo que asoma, sin tocar al protagonista
