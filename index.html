@@ -92,7 +92,7 @@ h1{font-size:clamp(34px,9vw,50px);line-height:1.05;font-weight:600;color:#2b1620
    <label class="pick">Hacer o elegir una foto<input type="file" id="fileHome" accept="image/*"></label>
    <button id="demo">Ver un ejemplo</button>
    <p id="ready" role="status">Tus fotos no salen del móvil</p>
-   <p id="ver">Versión 7</p>
+   <p id="ver">Versión 8</p>
   </div>
  </div>
 </div>
@@ -215,7 +215,7 @@ const analyse=async v=>{reset(v);setMode('busy');$('busyTxt').textContent=views.
  if(state==='fallo')eyeReady=loadEye();if(state==='carga')paintLoad();await eyeReady;if(my.signal.aborted)return;
  if(!eye)return fail('Falta una parte de la app. Recarga la página con conexión.');
  $('busyTxt').textContent='Ya puedes mover el móvil. Comparando cientos de encuadres…';await new Promise(r=>setTimeout(r,60));
- try{const R=await eye.analyse(views,goal);if(my.signal.aborted)return;R.shots.forEach(addShot);if(!shots.length)return fail('No he encontrado encuadres claros. Cambia de ángulo y prueba otra vez.');
+ try{const R=await eye.analyse(views,goal);if(my.signal.aborted)return;R.shots.forEach(addShot);if(!shots.length)return fail(R.aviso||'No he encontrado encuadres claros. Cambia de ángulo y prueba otra vez.');
   lore('iScene','El lugar: '+R.scene);lore('iMove','Aún mejor si te mueves: '+R.move);more(state==='fallo'?'Sin reconocimiento de objetos: solo he usado luz y composición.':R.soft?'La imagen ha salido movida o desenfocada. Limpia la lente y repite sin moverte.':'')}
  catch(e){if(!my.signal.aborted)fail('Algo ha fallado al analizar. Prueba otra vez.');console.error(e)}};
 
