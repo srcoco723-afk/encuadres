@@ -60,13 +60,13 @@ comida:[
 flor:[
  {n:'Flor centrada',t:'mid near',r:'1:1 4:5',si:f=>C(f.px)*C(f.py)*B(f.calm,.2,.85),ang:'De frente, a su altura',how:'Apunta recto al centro y busca un fondo oscuro y lejano',why:'Su simetría radial pide centrarla',no:'un fondo con tallos y hojas en foco'},
  {n:'Flor en el tercio',t:'mid far',r:'3:2 4:5 16:9',si:f=>T(f.px)*Math.max(T(f.py),C(f.py))*B(f.calm,.35,.9),ang:'A ras de suelo',how:'Baja el móvil y deja aire hacia donde se abre la flor',why:'El fondo liso y el espacio la hacen respirar',no:'cortar pétalos en el borde'},
- {n:'Macro de pétalos',t:'near',r:'1:1 4:5',si:f=>C(f.px)*C(f.py)*c((.3-f.calm)*5),ang:'Muy cerca, de frente',how:'Usa el modo macro, sin viento y con el móvil apoyado',why:'Al llenar el cuadro, la flor se vuelve un patrón',no:'la más mínima vibración: sale movida'}],
+ {n:'Macro',t:'near',r:'1:1 4:5',si:f=>C(f.px)*C(f.py)*c((.3-f.calm)*5),ang:'Muy cerca, de frente',how:'Usa el modo macro, sin viento y con el móvil apoyado',why:'Al llenar el cuadro, la flor se vuelve un patrón',no:'la más mínima vibración: sale movida'}],
 interior:[
  {n:'Desde la esquina',t:'far',r:'3:2 4:3 4:5',si:f=>.75*B(f.fill||.5,.1,.9),ang:'Desde una esquina, a la altura del pecho',how:'Pega la espalda a la esquina y mantén rectas las paredes',why:'Se ven dos paredes y el espacio gana profundidad',no:'el gran angular inclinado: tumba las paredes'},
  {n:'Interior simétrico',t:'far mid',r:'1:1 4:5 3:4',si:f=>c((f.sym-.5)*3),ang:'De frente, centrado',how:'Alinéate con la puerta, la cama o la mesa',why:'La simetría ordena la habitación',no:'dejar una lámpara a medias en el borde'},
- {n:'Rincón con carácter',t:'mid near',r:'4:5 1:1',si:f=>named(f)*Math.max(T(f.px),C(f.px))*B(f.fill,.3,.85),ang:'A nivel del objeto',how:'Junta pocos objetos y ponlos cerca de la ventana',why:'Un rincón bien elegido cuenta más que la habitación entera',no:'cables y enchufes a la vista'}],
+ {n:'Rincón con carácter',t:'mid near',r:'4:5 1:1',si:f=>named(f)*Math.max(T(f.px),C(f.px))*B(f.fill,.3,.85),ang:'A nivel del objeto',how:'Muévete hasta que en el cuadro queden solo dos o tres cosas bonitas',why:'Un rincón bien elegido cuenta más que la habitación entera',no:'cables y enchufes a la vista'}],
 noche:[
- {n:'Luces y cielo azul',t:'far mid',r:'3:2 4:5 16:9',si:f=>B(f.sky+f.calm*.5,.25,.9)*Math.max(T(f.px),C(f.px)),ang:'A nivel, móvil apoyado',how:'Apoya el móvil, usa el temporizador y el modo noche',why:'Justo tras el ocaso, el azul del cielo equilibra las luces',no:'esperar al cielo negro del todo'},
+ {n:'Luces de noche',t:'far mid',r:'3:2 4:5 16:9',si:f=>B(f.sky+f.calm*.5,.25,.9)*Math.max(T(f.px),C(f.px)),ang:'A nivel, móvil apoyado',how:'Apoya el móvil, usa el temporizador y el modo noche',why:'Las luces resaltan sobre lo oscuro y le dan ambiente a la foto',no:'mover el móvil mientras dispara'},
  {n:'Simetría nocturna',t:'far mid',r:'1:1 4:5 3:2',si:f=>c((f.sym-.5)*3),ang:'De frente, en el eje',how:'Centra el motivo iluminado y apoya el móvil',why:'La oscuridad borra lo que sobra y deja solo la forma',no:'farolas que deslumbren la lente'},
  {n:'Isla de luz',t:'mid near',r:'4:5 1:1',si:f=>T(f.px)*T(f.py)*B(f.calm,.4,.95),ang:'A nivel',how:'Toca la zona iluminada para bajar la exposición',why:'Un punto de luz rodeado de oscuro atrae la mirada',no:'usar el flash'},
  {n:'Retrato de noche',t:'mid near',r:'4:5 3:4',si:f=>(f.k==='persona')*T(f.px)*B(f.fill,.4,.95),ang:'A la altura de los ojos',how:'Acerca a la persona a un escaparate o una farola',why:'La luz lateral dibuja la cara',no:'tener la luz justo encima de la cabeza'}],
@@ -77,3 +77,20 @@ detalle:[
  {n:'Objeto y espacio',t:'far mid',r:'3:2 4:5 16:9',si:f=>T(f.px)*B(f.calm,.5,.95)*B(f.fill,.1,.6),ang:'A nivel',how:'Coloca el objeto en un tercio y deja vacío el resto',why:'El espacio negativo lo hace destacar',no:'un vacío con manchas o reflejos'}]};
 // Qué hacer con cada luz
 export const LUZ={contra:'toca la zona clara y baja la exposición, o rodea al sujeto para ponerte de espaldas al sol',calida:'baja un poco la exposición para guardar el color',dura:'busca sombra abierta o mide en las zonas claras',poca:'apoya el móvil: con poca luz cualquier movimiento sale borroso',suave:'aprovéchala: es la mejor luz para caras y texturas',normal:''};
+
+// De un mismo motivo salen varias fotos según qué componentes entren. Aquí se corta a propósito, no por descuido.
+// {M} es Media o Medio y {s} el nombre del motivo.
+export const COMPONENTES={
+ media:{n:'{M} {s} y cielo',ang:'Contrapicado suave',how:'Deja que el borde corte {el} por el centro y llena el resto con cielo',why:'Cortar a propósito por la mitad crea tensión y el cielo equilibra el otro lado',no:'cortar solo un poco: o a la mitad o entera'},
+ mediaF:{n:'{M} {s}',ang:'De frente, muy cerca',how:'Pega el motivo a un borde y enseña solo la mitad',why:'La mitad que falta la completa la imaginación',no:'cortar solo una puntita: parece un error'},
+ borde:{n:'{s} al borde',ang:'A nivel o contrapicado suave',how:'Pega {el} a un lado y deja que el cielo ocupe casi toda la foto',why:'El motivo hace de marco y las nubes o el color pasan a ser protagonistas',no:'que el motivo ocupe más de un tercio'},
+ copa:{n:'Solo la copa',ang:'Contrapicado',how:'Sube el encuadre hasta dejar fuera el tronco y el suelo',why:'Sin tronco, las hojas dibujan una forma limpia contra el cielo',no:'que asome algo por los lados'},
+ asoma:{n:'{s} que asoma',ang:'Apunta hacia arriba',how:'Deja solo las puntas en la parte baja y mucho cielo encima',why:'Poco motivo y mucho vacío: una foto minimalista y tranquila',no:'que entre un segundo elemento en el cielo'},
+ detalle:{n:'Detalle de {s}',ang:'De cerca o con zoom',how:'Llena todo el cuadro con la textura, sin fondo',why:'El dibujo y las líneas se convierten en el tema',no:'dejar un trocito de fondo en una esquina'},
+ fondo:{n:'Cielo y horizonte',ang:'A nivel, cámara recta',how:'Olvida el motivo principal: quédate con el horizonte bajo y los colores del cielo',why:'El paisaje solo, sin protagonista, cuenta la hora y el lugar',no:'un horizonte torcido'},
+ cerrado:{n:'{s} de cerca',ang:'A la altura del motivo',how:'Acércate hasta que {el} casi toque los bordes, sin cortar nada',why:'Sin fondo que distraiga, toda la atención va al motivo',no:'dejar un borde pegado y otro con mucho hueco'},
+ aire:{n:'{s} con aire',ang:'A la altura del motivo',how:'Pon {el} en un tercio y deja el resto vacío',why:'El espacio alrededor da calma y cuenta dónde está',no:'que entre otro objeto en la parte vacía'},
+ pareja:{n:'{s}',ang:'De frente, a la altura del pecho',how:'Mete los dos completos, con un poco de aire a cada lado',why:'Dos motivos que se equilibran cuentan mejor la estancia que toda la habitación',no:'cortar uno de los dos por el borde'},
+ personas:{n:'Las dos personas',ang:'A la altura de los ojos',how:'Acércate hasta que las dos llenen el cuadro, sin cortar manos ni pies a medias',why:'Dos personas juntas ya cuentan una historia',no:'que otra persona asome por un lado'},
+ primer:{n:'Primer plano',ang:'A la altura de los ojos',how:'Encuadra cabeza y hombros, con los ojos en el tercio superior',why:'De cerca manda la expresión',no:'cortar la barbilla o pegar la cabeza al borde'},
+ medio:{n:'Plano medio',ang:'A la altura del pecho',how:'Corta por la cintura y deja un poco de aire sobre la cabeza',why:'Se ven a la vez el gesto y la ropa',no:'cortar justo por las manos o los codos'}};

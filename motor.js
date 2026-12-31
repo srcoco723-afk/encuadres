@@ -1,4 +1,4 @@
-import{GUIA,LUZ}from'./guia.js';
+import{GUIA,LUZ,COMPONENTES}from'./guia.js';
 // Ojo de fotógrafo: todo se calcula en el dispositivo, sin enviar ninguna imagen.
 // 1) reconoce el escenario  2) mide luz y geometría  3) puntúa cientos de encuadres  4) explica los mejores
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), W=s=>s.split('|');
@@ -92,14 +92,55 @@ const ADE=W('background|wall|building|sky|floor|tree|ceiling|road|bed|windowpane
 const FEO={sky:0,tree:0,palm:0,mountain:0,person:0,water:0,sea:0,rock:0,sand:0,river:0,hill:0,flower:0,waterfall:0,lake:0,boat:0,ship:0,tower:0,bridge:0,fountain:0,sculpture:0,skyscraper:0,animal:0,flag:0,pier:0,building:.2,house:.15,field:.08,grass:.15,plant:.12,path:.15,earth:.25,land:.25,road:.45,sidewalk:.4,dirt:.25,'dirt track':.25,stairs:.2,stairway:.2,column:.2,bench:.2,'swimming pool':.1,bicycle:.1,streetlight:.35,car:.5,van:.6,truck:.6,bus:.35,windowpane:.2,wall:.75,fence:.9,railing:.8};
 const URBE=W('wall|building|house|windowpane|door|column|stairs|stairway|road|sidewalk|car|van|bus|truck|signboard|awning|streetlight|railing|booth|person');
 const SOLO={palm:['la palmera','arbol'],tree:['el árbol','arbol'],tower:['la torre','torre'],skyscraper:['el rascacielos','torre'],boat:['el barco','barco'],ship:['el barco','barco'],sculpture:['la escultura','torre'],fountain:['la fuente','torre']};
-const MOLESTA={wall:'el muro',fence:'la valla',railing:'la barandilla',bannister:'la barandilla',car:'los coches',van:'los coches',truck:'los coches',road:'el suelo',pole:'los postes',streetlight:'los postes',awning:'el toldo',canopy:'el toldo',signboard:'los carteles',ashcan:'la papelera',box:'las cajas'};
+const MOLESTA={wall:'el muro',fence:'la valla',railing:'la barandilla',bannister:'la barandilla',car:'los coches',van:'los coches',truck:'los coches',road:'el suelo',pole:'los postes',streetlight:'los postes',awning:'el toldo',canopy:'el toldo',signboard:'los carteles',ashcan:'la papelera',box:'las cajas',ceiling:'el techo',floor:'el suelo',chair:'las sillas'};
 // parte de lo que afea (muro, valla...) que cae dentro de un recuadro
 const MOLESTA_ID=(id,L,name)=>(b,w,h)=>{let t=0,n=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(MOLESTA[ADE[id[i]]]!==name)continue;t++;if(x>=b.x*w&&x<(b.x+b.w)*w&&y>=b.y*h&&y<(b.y+b.h)*h)n++}return t?n/t:0};
+// objetos que invaden el cielo con cualquier luz: distintos del cielo a su altura, de borde marcado (las nubes lo tienen suave)
+// y pegados a un borde de la imagen. También losas lisas (toldos, muros, sombrillas) aunque lleguen al suelo.
+const NATURAL=new Set(W('water|sea|sand|river|lake|field|grass|road|earth|land|dirt|person|animal|building|house|floor'));
+// forma real de un motivo: dónde empieza y acaba de verdad, y hasta dónde llega la copa
+const forma=(mk,w,h)=>{let N=0;const X=new Float32Array(w),Y=new Float32Array(h);for(let i=0;i<mk.length;i++)if(mk[i]){N++;X[i%w]++;Y[i/w|0]++}
+  const q=(a,f)=>{let s=0;for(let i=0;i<a.length;i++){s+=a[i];if(s>=f*N)return i}return a.length-1},x0=q(X,.008),x1=q(X,.992)+1,y0=q(Y,.006),y1=q(Y,.992)+1,top=Math.max(...Y);let c=y0;for(let y=y0;y<y1;y++)if(Y[y]>top*.55)c=y;
+  return{x:x0/w,y:y0/h,w:(x1-x0)/w,h:(y1-y0)/h,copa:(c+1)/h,area:N/(w*h),I:integral(mk,w,h),toca:x0<2?-1:x1>w-3?1:0}};
+const intrusos=(m,id,SK,sky,U,As,line)=>{const{w,h,L,P,Q,e}=m,n=w*h,med=a=>a.sort((x,y)=>x-y)[a.length>>1],solo=i=>SOLO[ADE[id[i]]];
+  // color del cielo en cada altura
+  const M=[];for(let y=0;y<h;y++){const c=[];for(let v=Math.max(0,y-3);v<=Math.min(h-1,y+3);v++)for(let x=0;x<w;x+=2){const i=v*w+x;if(id[i]===SK&&e[i]<14)c.push(i)}if(c.length<8){M.push(M.at(-1)||null);continue}c.sort((a,b)=>L[a]-L[b]);const t=c.slice(c.length*.45|0,(c.length*.9|0)+1),av=A=>t.reduce((s,i)=>s+A[i],0)/t.length;M.push([av(L),av(P),av(Q)])}
+  for(let y=h-1;y>=0;y--)M[y]??=M[y+1]||[200,0,0];
+  const tl=[];for(let i=0;i<n;i+=3)if(solo(i))tl.push(L[i]);const tree=tl.length>20?med(tl):-99;
+  const dif=i=>{const s=M[i/w|0];return Math.abs(L[i]-s[0])*.8+Math.abs(P[i]-s[1])*1.5+Math.abs(Q[i]-s[2])},on=new Uint8Array(n);
+  for(let i=0;i<n;i++){const k=ADE[id[i]];if(dif(i)<30||NATURAL.has(k))continue;if(solo(i)&&!(L[i]>tree+45&&e[i]<16&&Math.abs(P[i])<12))continue;on[i]=1}
+  const seen=new Uint8Array(n);let total=0;for(let s=0;s<n;s++){if(!on[s]||seen[s])continue;const st=[s],cc=[];seen[s]=1;let x0=w,x1=0,y1=0,edge=0,rim=0,hard=0,leaf=0;
+    while(st.length){const i=st.pop(),x=i%w,y=i/w|0;cc.push(i);x0=Math.min(x0,x);x1=Math.max(x1,x);y1=Math.max(y1,y);if(x<1||x>w-2)edge|=1;if(y<1)edge|=2;for(const k of[x?i-1:-1,x<w-1?i+1:-1,i-w,i+w]){if(k<0||k>=n)continue;if(on[k]){if(!seen[k]){seen[k]=1;st.push(k)}}else if(solo(k))leaf++;else{rim++;if(Math.max(e[k],e[i])>32)hard++}}}
+    if(!edge||cc.length<n*.0015||hard<rim*.55)continue;const ml=med(cc.map(i=>L[i])),me=med(cc.map(i=>e[i])),sat=Math.abs(med(cc.map(i=>P[i])))+Math.abs(med(cc.map(i=>Q[i])))*.5;
+    if(tree>-9&&leaf>(rim+leaf)*.3&&Math.abs(ml-tree)<30)continue;                       // hojas sueltas del propio árbol
+    const slab=me<5&&ml>58&&sat<20&&x1-x0<w*.85,high=y1<line-h*.03&&cc.length<n*.3;if(!slab&&!high)continue;
+    // se ensancha un poco para cubrir el borde
+    for(const i of cc)for(let v=-2;v<3;v++)for(let u=-2;u<3;u++){const x=i%w+u,y=(i/w|0)+v,k=y*w+x;if(x<0||y<0||x>=w||y>=h||As[k])continue;if(solo(k)&&L[k]<tree+25&&!on[k])continue;As[k]=1;U[k]=1;sky[k]=0;total++;if(on[k]&&solo(k))id[k]=0}}
+  return total};
+// ---------- Interiores: qué merece la foto y qué es relleno ----------
+const FEOI={wall:.1,ceiling:.45,floor:.55,chair:.5,table:.25,cabinet:.35,wardrobe:.35,door:.35,desk:.35,computer:.6,windowpane:.1,painting:0,poster:.1,flower:0,plant:0,tree:0,palm:0,lamp:0,chandelier:0,light:0,fireplace:0,sculpture:0,sofa:.15,bed:.15,curtain:.12,bookcase:.1,shelf:.2,armchair:.15,mirror:.15,rug:.3,cushion:.1,vase:0,person:0,animal:0,box:.9,basket:.4,television:.45,food:0,bottle:.3};
+const PROTA={painting:'cuadro',poster:'cuadro',flower:'planta',plant:'planta',tree:'planta',palm:'planta',lamp:'lampara',chandelier:'lampara',fireplace:'chimenea',sculpture:'escultura',sofa:'sofa',bed:'cama'};
+const estancia=(m,id,vote,objs)=>{const{w,h,L,P,Q,e}=m,n=w*h,U=new Float32Array(n),K=i=>ADE[id[i]],prot=[],seen=new Uint8Array(n);
+  for(let i=0;i<n;i++)U[i]=Math.max(FEOI[K(i)]??.35,L[i]<26?.5:0);
+  for(let s=0;s<n;s++){const G=PROTA[K(s)];if(!G||seen[s])continue;const st=[s],px=[];seen[s]=1;while(st.length){const i=st.pop(),x=i%w;px.push(i);for(const k of[x?i-1:-1,x<w-1?i+1:-1,i-w,i+w])if(k>=0&&k<n&&!seen[k]&&PROTA[K(k)]===G){seen[k]=1;st.push(k)}}
+    const big={sofa:.07,cama:.1,cuadro:.02,lampara:.006}[G]||.014;if(px.length<n*big)continue;let l=0,c=0,gr=0;for(const i of px){l+=L[i];c+=Math.abs(P[i])+Math.abs(Q[i]);gr+=P[i]}l/=px.length;c/=px.length;gr/=px.length;if(l<38)continue;
+    const mk=new Uint8Array(n);for(const i of px)mk[i]=1;let F=forma(mk,w,h);
+    if(G==='planta'){// el modelo suele perder la punta y los lados: se completa siguiendo el detalle sobre la pared lisa
+      const lx=(F.x-F.w*.16)*w,rx=(F.x+F.w*1.16)*w,ty=(F.y-F.h)*h,mx=(F.x+F.w/2)*w,ancho=Y=>F.w*w*(.66-.5*clamp((F.y*h-Y)/(F.h*h*.6),0,1)),q=[...px];while(q.length){const i=q.pop(),x=i%w;for(const k of[i-1,i+1,i-w,i+w,i-w-1,i-w+1]){const X=k%w,Y=k/w|0;if(k<0||k>=n||mk[k]||Math.abs(X-x)>1||X<lx||X>rx||Y<ty||Y>(F.y+F.h)*h)continue;if(Y<F.y*h&&Math.abs(X-mx)>ancho(Y))continue;if(e[k]>11&&!['cabinet','chair','table','sofa','bed','floor','wardrobe','desk'].includes(K(k))){mk[k]=1;q.push(k)}}}F=forma(mk,w,h)}
+    const mes=new Date().getMonth(),pino=G==='planta'&&F.h*h>F.w*w*1.05&&F.h>.18&&gr>-6,name={cuadro:'el cuadro',planta:pino?(mes===11||mes===0?'el árbol de Navidad':'el árbol'):'la planta',lampara:'la lámpara',chimenea:'la chimenea',escultura:'la escultura',sofa:'el sofá',cama:'la cama'}[G];
+    prot.push({x:F.x,y:F.y,w:F.w,h:F.h,name,kind:G,zona:true,dentro:true,forma:F,p:1,imp:clamp(.5+Math.sqrt(px.length/n)*1.1+Math.min(.25,c/250),0,1.05)});for(let i=0;i<n;i++)if(mk[i])U[i]=0}
+  prot.sort((a,b)=>b.imp-a.imp);prot.splice(4);
+  for(const k of['noche','paisaje','edificio','costa','montana','calle','flor'])delete vote[k];vote.interior=(vote.interior||0)+1.3;
+  if(prot.length)for(let i=objs.length;i--;)if(['interior','objeto'].includes(objs[i].kind))objs.splice(i,1);
+  const name={};for(const[k,t]of[['ceiling','el techo'],['floor','el suelo'],['chair','las sillas']]){let c=0;for(let i=0;i<n;i++)if(K(i)===k)c++;if(c/n>.05)name[t]=c/n}
+  const cero=new Uint8Array(n);m.skyMap=cero;m.sky=0;m.Ik=integral(cero,w,h);m.Ia=integral(cero,w,h);m.Iu=integral(U,w,h);m.U=U;m.id=id;m.cosa=k=>MOLESTA_ID(id,L,k);return{objs:prot,prot,name,line:null,interior:true}};
 const zt=document.createElement('canvas');zt.width=zt.height=321;const zx=zt.getContext('2d',{willReadFrequently:true});
-const zones=(c,m,vote)=>{if(!ai?.seg)return null;zx.imageSmoothingQuality='high';zx.drawImage(c,0,0,321,321);const R=ai.seg.segment(zt),a=R.confidenceMasks[0].getAsFloat32Array(),{w,h,L,Q}=m,n=w*h,id=new Uint8Array(n),part={};
+const zones=(c,m,vote,vistos)=>{if(!ai?.seg)return null;zx.imageSmoothingQuality='high';zx.drawImage(c,0,0,321,321);const R=ai.seg.segment(zt),a=R.confidenceMasks[0].getAsFloat32Array(),{w,h,L,Q}=m,n=w*h,id=new Uint8Array(n),part={};
   for(let y=0;y<h;y++)for(let x=0;x<w;x++)id[y*w+x]=Math.round(a[Math.min(320,(y+.5)/h*321|0)*321+Math.min(320,(x+.5)/w*321|0)]*255);R.close();
-  for(let i=0;i<n;i++){const k=ADE[id[i]]||'?';part[k]=(part[k]||0)+1/n}
-  // de cerca o en interiores este modelo no es fiable: solo se usa si hay cielo abierto
+  for(let i=0;i<n;i++){const k=ADE[id[i]]||'?';part[k]=(part[k]||0)+1/n}m.part=part;m.seg=id;
+  const casa_=['ceiling','floor','wall','cabinet','chair','table','sofa','bed','door','curtain','shelf','desk','armchair','bookcase','wardrobe','painting','rug'].reduce((s,k)=>s+(part[k]||0),0);
+  if((part.sky||0)<.06&&casa_>.5&&(part.ceiling||0)+(part.floor||0)+(part.cabinet||0)>.12&&(vote.flor||0)<.15&&(vote.comida||0)<.3&&!vistos.some(o=>['persona','animal','vehiculo','comida'].includes(o.kind)&&o.w*o.h>.1))return estancia(m,id,vote,vistos);
+  // de cerca este modelo no es fiable: fuera de casa solo se usa si hay cielo abierto
   if((part.sky||0)<.1||(vote.flor||0)>.15||(vote.comida||0)>.3)return null;
   const sky=new Uint8Array(n),U=new Float32Array(n),SK=ADE.indexOf('sky'),q=[];for(let i=0;i<n;i+=3)if(id[i]===SK)q.push(Q[i]);q.sort((a,b)=>a-b);const med=q[q.length>>1],blue=med<-45,day=m.mean>80;let asoma=0;
   const sum=(...k)=>k.reduce((s,x)=>s+(part[x]||0),0),built=sum('building','house','skyscraper'),town=built>.15||sum('road','sidewalk','car','bus','van')>.25;
@@ -113,16 +154,29 @@ const zones=(c,m,vote)=>{if(!ai?.seg)return null;zx.imageSmoothingQuality='high'
   // lo que asoma por un borde sin llegar al suelo: sombrillas, toldos, ropa, cables...
   const As=new Uint8Array(n),vis=new Uint8Array(n);const no=i=>sky[i]||SOLO[ADE[id[i]]];for(let s=0;s<n;s++){if(no(s)||vis[s])continue;const st=[s],cc=[];vis[s]=1;let edge=0,y1=0;while(st.length){const i=st.pop(),x=i%w,y=i/w|0;cc.push(i);y1=Math.max(y1,y);if(x<1||x>w-2||y<1)edge++;for(const k of[x?i-1:-1,x<w-1?i+1:-1,i-w,i+w])if(k>=0&&k<n&&!no(k)&&!vis[k]){vis[k]=1;st.push(k)}}
     if(edge&&y1<line&&cc.length/n<.3){asoma+=cc.length;for(const i of cc){U[i]=1;As[i]=1}}}
+  asoma+=intrusos(m,id,SK,sky,U,As,line);
   if(asoma/n>.015)name['lo que asoma por el borde']=asoma/n;
   // protagonistas: árboles, torres, barcos... completos y recortados contra el cielo
   const seen=new Uint8Array(n),objs=[];for(let s=0;s<n;s++){const G=SOLO[ADE[id[s]]];if(!G||seen[s])continue;const st=[s];seen[s]=1;let A=0,x0=w,x1=0,y0=h,y1=0,ring=0,air=0;const cnt={},px=[];
     while(st.length){const i=st.pop(),x=i%w,y=i/w|0;A++;px.push(i);cnt[ADE[id[i]]]=(cnt[ADE[id[i]]]||0)+1;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);for(const[a,b]of[[x+1,y],[x-1,y],[x,y+1],[x,y-1]]){if(a<0||b<0||a>=w||b>=h)continue;const k=b*w+a,g=SOLO[ADE[id[k]]];if(g&&g[1]===G[1]){if(!seen[k]){seen[k]=1;st.push(k)}}else{ring++;air+=sky[k]}}}
     if(A/n<.012&&(x0<2||x1>w-3)&&y1<line)for(const i of px)U[i]=As[i]=1;
-    const o={x:x0/w,y:y0/h,w:(x1-x0+1)/w,h:(y1-y0+1)/h},base=line/h+.02;if(o.y<base-.12&&o.y+o.h>base)o.h=base-o.y;const against=air/(ring||1);if(A/n<.012||o.w>.8||y0<2||against<.3)continue;
-    const main=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0],side=x0<2||x1>w-3;objs.push({...o,name:SOLO[main][0],kind:SOLO[main][1],zona:true,p:1,imp:clamp(.55+against*.4+Math.sqrt(A/n)*.5,0,1.1)*(side?.45:1)})}
+    const o={x:x0/w,y:y0/h,w:(x1-x0+1)/w,h:(y1-y0+1)/h},base=line/h+.02;if(o.y<base-.12&&o.y+o.h>base)o.h=base-o.y;const against=air/(ring||1);if(A/n<.012||o.w>.8||(o.w*w>o.h*h*2.2&&SOLO[Object.keys(cnt)[0]][1]==='arbol')||y0<2||against<.3)continue;
+    const main=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0],side=x0<2||x1>w-3;const mk=new Uint8Array(n);for(const i of px)if(!As[i])mk[i]=1;objs.push({...o,name:SOLO[main][0],kind:SOLO[main][1],zona:true,forma:forma(mk,w,h),p:1,imp:clamp(.55+against*.4+Math.sqrt(A/n)*.5,0,1.1)*(side?.45:1)})}
   // escenario según lo que ocupa cada zona
   const add=(k,v)=>vote[k]=(vote[k]||0)+v;if(sum('sea','sand','water','lake')>.12)add('costa',.8);if(sum('mountain','hill')>.07)add('montana',.8);if(built>.18)add('edificio',.7);if(built>.06&&sum('road','sidewalk','car','bus','van')>.18)add('calle',.7);if(part.sky>.2&&built<.12&&sum('sidewalk','car','bus')<.1)add('paisaje',.75);
-  m.skyMap=sky;m.sky=sky.reduce((a,b)=>a+b,0)/n;m.Ik=integral(sky,w,h);m.Iu=integral(U,w,h);m.cosa=k=>MOLESTA_ID(id,L,k);m.Ia=integral(As,w,h);m.U=U;return{objs,name,line:line/h}};
+  m.skyMap=sky;m.sky=sky.reduce((a,b)=>a+b,0)/n;m.Ik=integral(sky,w,h);m.Iu=integral(U,w,h);m.Ia=integral(As,w,h);m.U=U;m.id=id;m.cosa=k=>MOLESTA_ID(id,L,k);let casa=null;if(built>.1&&built<.6){const mk=new Uint8Array(n);for(let i=0;i<n;i++)if(['building','house','skyscraper','tower'].includes(ADE[id[i]]))mk[i]=1;const F=forma(mk,w,h);if(F.w<.75&&F.y>.02)casa={x:F.x,y:F.y,w:F.w,h:F.h,name:'el edificio',kind:'edificio',forma:F,p:1,imp:.6}}return{objs,name,casa,line:line/h}};
+// los dos modelos se vigilan: lo que uno ve y el otro desmiente, fuera; y si el nombre no es seguro, se dice en general
+const RUEDAS=['car','van','truck','bus','minibike','bicycle','tank','trade'];
+const contraste=(m,objs,vote)=>{const P=m.part;if(!P)return;const s=(...k)=>k.reduce((t,x)=>t+(P[x]||0),0);
+  for(let i=objs.length;i--;){const o=objs[i];if(o.zona||!o.p)continue;
+    if(o.kind==='vehiculo'){let t=0,n=0;const x1=(o.x+o.w)*m.w-1,y1=(o.y+o.h)*m.h-1;for(let y=o.y*m.h|0;y<y1;y++)for(let x=o.x*m.w|0;x<x1;x++){n++;const k=ADE[m.seg[y*m.w+x]];if(o.name==='el barco'?['boat','ship','water','sea','river'].includes(k):o.name==='el avión'?['airplane','sky'].includes(k):RUEDAS.includes(k))t++}if(n&&(t/n<(o.p<.5?.25:.1)||o.name==='el tren'&&o.p<.6))objs.splice(i,1)}
+    else if(o.p<.85&&['el plátano','la manzana','la naranja'].includes(o.name))o.name='la fruta';
+    else if(o.p<.72&&['el jarrón','el paraguas'].includes(o.name)){o.name='el motivo';o.kind='objeto'}
+    else if(o.p<.7&&!o.seguro&&['el perro','el gato'].includes(o.name))o.name='el animal'}
+  if(vote.edificio&&s('building','house','skyscraper','tower','wall','bridge','door','stairs','column')<.12)delete vote.edificio;
+  if(vote.costa&&s('water','sea','sand','river','lake','swimming','waterfall','sky')<.08)delete vote.costa;
+  if(vote.calle&&s('road','sidewalk','building','house','sky','streetlight',...RUEDAS)<.1)delete vote.calle;
+  m.abierto=s('sky','building','skyscraper','house','tower','road','sidewalk','streetlight','bridge')};
 const look=c=>{const m=maps(c),objs=[],vote={};let faces=[];
   if(ai){for(const d of ai.det.detect(c).detections){const g=d.categories[0],n=N[g.categoryName],b=d.boundingBox;if(!n)continue;const o={x:clamp(b.originX/c.width,0,1),y:clamp(b.originY/c.height,0,1),name:n[0],kind:n[1],p:g.score};
       o.w=Math.min(1-o.x,b.width/c.width);o.h=Math.min(1-o.y,b.height/c.height);const area=o.w*o.h;if(area<.0025)continue;o.imp=IMP[n[1]]*(.45+.55*g.score)*clamp(.45+Math.sqrt(area)*1.6,0,1.15);
@@ -133,13 +187,13 @@ const look=c=>{const m=maps(c),objs=[],vote={};let faces=[];
     const cats=ai.cls.classify(c).classifications[0]?.categories||[];
     // el clasificador distingue mejor perros (151-268) y gatos (281-285) que el detector
     const dog=cats.reduce((a,k)=>a+(k.index>=151&&k.index<=268?k.score:0),0),cat=cats.reduce((a,k)=>a+(k.index>=281&&k.index<=285?k.score:0),0);
-    if(Math.max(dog,cat)>.15)for(const o of objs)if(o.name==='el perro'||o.name==='el gato')o.name=dog>cat?'el perro':'el gato';
+    if(Math.max(dog,cat)>.15)for(const o of objs)if(o.name==='el perro'||o.name==='el gato'){o.name=dog>cat?'el perro':'el gato';o.seguro=true}
     for(const k of cats)for(const p in PLACE)if(PLACE[p].includes(k.categoryName))vote[p]=(vote[p]||0)+k.score}
-  const z=zones(c,m,vote);if(z){for(let i=objs.length;i--;){const o=objs[i],x=clamp((o.x+o.w/2)*m.w|0,0,m.w-1),y=clamp((o.y+o.h/2)*m.h|0,0,m.h-1);
+  const z=zones(c,m,vote,objs);if(z){for(let i=objs.length;i--;){const o=objs[i],x=clamp((o.x+o.w/2)*m.w|0,0,m.w-1),y=clamp((o.y+o.h/2)*m.h|0,0,m.h-1);
       // detecciones dudosas en zonas feas o tapadas por un protagonista mejor
       if(o.p<.55&&(m.U[y*m.w+x]>.5||z.objs.some(q=>inside(o,q)>.5)))objs.splice(i,1)}
     objs.push(...z.objs)}
-  objs.sort((a,b)=>b.imp-a.imp);return{c,m,z,objs,faces,vote,blur:blurOf(c,c.width,c.height)}};
+  contraste(m,objs,vote);objs.sort((a,b)=>b.imp-a.imp);return{c,m,z,objs,faces,vote,blur:blurOf(c,c.width,c.height)}};
 const inter=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
 const inside=(a,b)=>inter(a,b)/(a.w*a.h||1), iou=(a,b)=>{const i=inter(a,b);return i/(a.w*a.h+b.w*b.h-i)};
 
@@ -150,7 +204,7 @@ const place=vs=>{const v={};for(const q of vs){for(const k in q.vote)v[k]=(v[k]|
     for(const o of q.objs){const a=Math.sqrt(o.w*o.h);if(o.kind==='animal')add('animal',a*1.5);if(o.kind==='comida')add('comida',a*.9);if(o.kind==='interior')add('interior',a*.5);if(o.kind==='vehiculo')add(o.name==='el barco'?'costa':'calle',a*.7);if(o.kind==='calle')add('calle',a*.8)}
     if(q.m.sky>.22&&Math.max(0,...Object.values(q.vote))<.15)add('paisaje',.16+q.m.sky*.25);if(q.m.sky>.12)for(const k of['interior','comida'])v[k]=(v[k]||0)*.6;}
   const m=vs.reduce((a,q)=>a+q.m.mean,0)/vs.length,[k,s]=Object.entries(v).sort((a,b)=>b[1]-a[1])[0]||['detalle',0];
-  const dk=vs.reduce((a,q)=>a+q.m.dark,0)/vs.length,id=s<.12?'detalle':k;return{id:(m<62||(m<88&&dk>.35))&&!['retrato','grupo','comida','animal','flor'].includes(id)?'noche':id,s}};
+  const dk=vs.reduce((a,q)=>a+q.m.dark,0)/vs.length,id=s<.12?'detalle':k;const casa=vs.filter(q=>q.z?.interior).length*2>vs.length;const fuera=vs.reduce((a,q)=>a+(q.m.abierto??1),0)/vs.length>.2;return{id:fuera&&!casa&&(m<62||(m<88&&dk>.35))&&!['retrato','grupo','comida','animal','flor'].includes(id)?'noche':id,s}};
 const light=(m,sub)=>{let back=false;if(sub){const n=m.w*m.h,i=m.Il(sub),A=sub.w*sub.h*n,all=m.Il({x:0,y:0,w:1,h:1});back=i/A<(all-i)/Math.max(1,n-A)*.62&&m.hot>.004}
   const id=m.mean<62?'poca':back?'contra':m.warm>34&&m.mean<190?'calida':m.sd>66?'dura':m.sd<38?'suave':'normal';
   return{id,txt:{poca:'poca luz',contra:'contraluz',calida:'luz cálida',dura:'luz dura con sombras marcadas',suave:'luz suave y pareja',normal:'luz equilibrada'}[id]}};
@@ -186,6 +240,7 @@ const judge=(v,b,ratio,site,goal,subs)=>{const m=v.m,why={},R=RULE[site.id],size
     if(person){const hd=o.head??{x:o.x+o.w*.2,y:o.y,w:o.w*.6,h:o.h*.2},q=inside(hd,b);if(q>.03&&q<.97)cut+=1.8*im;else if(q<=.03&&f>.15)cut+=1.7*im}
     if(o.kind==='animal'&&f<.86)cut+=1.1*im;
     if((o.solid&&f>.15&&f<.985)||(o.kind==='vehiculo'&&o.w*o.h>.05&&f>.15&&f<.93))cut+=1.3;
+    if((o.kind==='animal'||person)&&f>.9&&o.y>.012&&(o.y-b.y)/b.h<.03)cut+=.5*im;
     if(o.zona){// el tronco puede quedar oculto por abajo, pero la copa y los lados tienen que caber
       const m1=.012;if(im>.5&&(o.x<b.x-m1||o.x+o.w>b.x+b.w+m1||o.y<b.y-m1))cut+=1.4*im;else if(im>.5&&(o.y-b.y)/b.h<.035)cut+=.25;if(b.y+b.h<o.y+o.h*.7)cut+=.8*im}
     else if(f<.94&&o.kind!=='punto')cut+=im*(half?.12:person?.95:.6)*(1-Math.abs(f-.5)*.6);
@@ -201,7 +256,7 @@ const judge=(v,b,ratio,site,goal,subs)=>{const m=v.m,why={},R=RULE[site.id],size
   why.borde=-sides.reduce((a,q)=>a+(q.edge?0:Math.max(0,q.d-.85)),0)*.75;why.limpio=clamp(.45-.7*e/(s||1),-.7,.35);
   // remates cortados: hay cielo por encima, pero el borde superior pasa por mitad del edificio, árbol o montaña
   if(m.sky>.06&&b.y>.03){let n=0;const y=Math.round(b.y*m.h),x0=Math.round(b.x*m.w),x1=Math.round((b.x+b.w)*m.w);for(let x=x0;x<x1;x++)if(!m.skyMap[Math.min(m.h-1,y)*m.w+x]&&m.skyMap[Math.max(0,Math.round(y*.35))*m.w+x])n++;const q=n/Math.max(1,x1-x0);if(q>.02)why.remate=-(q<.92?.4+1.2*q:.25)}
-  if(m.Iu)why.feo=-(v.z?.objs[0]?.imp>.7?6:4.6)*(m.Iu(b)/(area*m.w*m.h))**.85-Math.min(1.2,12*m.Ia(b)/(area*m.w*m.h));
+  if(m.Iu)why.feo=-(v.z?.interior?2.4:v.z?.objs[0]?.imp>.7?6:4.6)*(m.Iu(b)/(area*m.w*m.h))**.85-Math.min(1.2,12*m.Ia(b)/(area*m.w*m.h));
   // horizonte
   let hy=null;if(m.hz){hy=(m.hz.y-b.y)/b.h;if(hy>.04&&hy<.96){const d=Math.min(Math.abs(hy-1/3),Math.abs(hy-2/3));why.horizonte=b.w>.5?(.34-d*2.2):0;if(m.sym>.7&&Math.abs(hy-.5)<.05)why.horizonte=.2}else hy=null}
   if(m.sym>.55&&Math.abs(b.x+b.w/2-.5)<.03)why.simetria=.4*m.sym;
@@ -227,11 +282,63 @@ const MOVE={retrato:'busca un fondo lejano y liso, y gira a la persona hacia la 
 const SOFT=.58,nt=document.createElement('canvas');nt.width=nt.height=224;const nx=nt.getContext('2d',{willReadFrequently:true});
 const beauty=(c,b)=>{nx.imageSmoothingQuality='high';nx.drawImage(c,b.x*c.width,b.y*c.height,b.w*c.width,b.h*c.height,0,0,224,224);let s=0,t=0;for(const k of ai.nima.classify(nt).classifications[0].categories){s+=k.score*(k.index+1);t+=k.score}return s/t};
 
+// ---------- Distintas fotos de un mismo motivo ----------
+const En=(v,a,b,s=6)=>v<a?clamp(1-(a-v)*s,0,1):v>b?clamp(1-(v-b)*s,0,1):1;
+const clave=a=>a.tipo?a.tipo+(['media','borde','cerrado'].includes(a.tipo)?(RATIO[a.ratio]<1?' v':' h'):'')+(a.main.o.dentro||a.main.o.dos?a.main.o.name:''):a.R.n;
+const vistas=(v,vi,ratios,site,subs)=>{const m=v.m,A=v.c.width/v.c.height,N=m.w*m.h,out=[],line=v.z?.line??m.hz?.y??null;
+  const fr=(I,b)=>I?I(b)/(b.w*b.h*N):0,gente=v.objs.filter(o=>o.kind==='persona'),bichos=v.objs.filter(o=>o.kind==='animal'&&o.p>.4);
+  // nunca se parte a otra persona ni a un animal
+  const prot=v.z?.prot||[],dentro=!!v.z?.interior,entero=(b,yo)=>prot.every(o=>{if(o===yo||yo?.dos?.includes(o))return true;const q=o.forma.I(b)/(o.forma.area*N);return q<.05||q>.95});
+  const respeta=(b,yo)=>entero(b,yo)&&gente.every(o=>{if(o===yo||yo?.dos?.includes(o))return true;const hd=o.head??{x:o.x+o.w*.2,y:o.y,w:o.w*.6,h:o.h*.2},q=inside(hd,b);return q>.97||q<.03&&inside(o,b)<.12})&&v.faces.every(f=>{const q=inside(f,b);return q<.03||q>.97})&&bichos.every(o=>{const q=inside(o,b);return o===yo||q<.05||q>.93});
+  const push=(tipo,b,ratio,geo,o,yo)=>{if(geo<.45||b.x<-1e-6||b.y<-1e-6||b.x+b.w>1+1e-6||b.y+b.h>1+1e-6||!respeta(b,yo))return;const ia=fr(m.Ia,b),iu=fr(m.Iu,b);if(ia>.003||iu>(dentro?.36:.09))return;
+    const sz=Math.max(b.w,b.h),hy=line==null?null:(line-b.y)/b.h;out.push({b,ratio,vi,tipo,R:COMPONENTES[tipo],fit:geo,resta:['detalle','mediaF'].includes(tipo)?.35:o&&o===v.z?.casa&&['media','borde','asoma','copa'].includes(tipo)?.8:0,rule:.35+geo*1.45-iu*(dentro?2.4:6)+.25*sz+(ratio==='1:1'?-.04:0)-clamp(v.blur-.4,0,.3)*2,type:sz>.84?'far':sz>.52?'mid':'near',hy:hy>0&&hy<1?hy:null,main:{o,px:.5,py:.5,fill:.5}})};
+  const sizes=(ratio,min,f)=>{const r=RATIO[ratio]/A;for(let h=.25;h<=1.001;h+=.05){const w=h*r;if(w>1||Math.max(w,h)<min||w<.24)continue;f(w,h)}};
+  const contra=v.objs.filter(o=>o.zona&&o.forma.area>.035&&(o.kind==='arbol'||o.kind==='torre')).sort((a,b)=>b.forma.area-a.forma.area)[0]||v.z?.casa;
+  if(contra&&m.sky>.2){const F=contra.forma,cw=F.w,ch=F.copa-F.y,base=Math.min(line??1,F.y+F.h);
+    for(const ratio of ratios){sizes(ratio,.4,(w,h)=>{
+      for(const lado of[1,-1])for(const t of[.36,.46,.56]){// a la mitad: el borde corta por el centro y el cielo llena el resto
+        const x=lado>0?F.x+cw*t:F.x+cw*(1-t)-w;for(let k=0;k<13;k++){const y=F.y-h*.3+k/12*(base+.03-h*.75-(F.y-h*.3)),b={x,y,w,h};if(x<0||x+w>1||y<0||y+h>1)continue;const of=fr(F.I,b),sk=fr(m.Ik,b),fin=lado>0?(F.x+cw-x)/w:(x+w-F.x)/w,tapa=fr(F.I,{x,y,w,h:.025});
+          const e={x:lado>0?x:x+w-.03,y,w:.03,h},cut=fr(F.I,e),otro=fr(F.I,{x:lado>0?x+w-.03:x,y,w:.03,h});
+          let sube=0;for(let q=0;q<h;q+=.02)if(fr(F.I,{x,y:y+q,w,h:.02})>.02){sube=q/h;break}// aire real sobre las hojas
+          const arriba=tapa>.02?En(tapa,.2,.62)*.9:En(sube,.04,.26),limpio=(otro<.02?1:.4)*En(cut,.42,1,2.5)*arriba;
+          push('media',b,ratio,En(of,.2,.46)*En(sk,.45,.78)*En(fin,.38,.72)*limpio,contra);
+          if(RATIO[ratio]>=1)push('borde',b,ratio,En(of,.07,.22,8)*En(sk,.6,.93)*En(fin,.15,.36,8)*limpio*.97,contra)}}
+      for(const px of[1/3,.5,2/3,-1,-2]){const x=px===-1?F.x+cw*.5:px===-2?F.x+cw*.5-w:F.x+cw/2-w*px;
+        for(const aire of[.05,.1,.16]){const y=F.y-h*aire,b={x,y,w,h},corta=(y+h-F.y)/ch;if(contra===v.z?.casa||px<0||F.toca||x>F.x-.008||x+w<F.x+cw+.008||y+h>F.y+F.h*.9)continue;push('copa',b,ratio,En(fr(F.I,b),.24,.62)*En(corta,.62,1.02,3)*En(fr(m.Ik,b),.35,.75)*(px===.5?1:.94),contra)}
+        for(const d of[.45,.56,.66]){const y=F.y-h*d,b={x:px<0?x:clamp(x,0,1-w),y,w,h},of=fr(F.I,b);push('asoma',b,ratio,En(of,.09,.27,8)*En(fr(m.Ik,b),.66,.93)*En((y+h-F.y)/ch,.3,.75,3)*En(fr(m.Ic,b),.6,1,2)*.97,contra)}}});
+      sizes(ratio,.3,(w,h)=>{if(Math.max(w,h)>.62)return;for(let i=0;i<5;i++)for(let k=0;k<6;k++){const b={x:F.x+(cw-w)*i/4,y:F.y+(ch-h)*k/5,w,h},of=fr(F.I,b);if(of<.78)continue;push('detalle',b,ratio,En(of,.88,1)*En(m.Ie(b)/(w*h*N),26,400,.03)*.93,contra)}})}}
+  const lev=v.z&&m.id&&!dentro?new Uint8Array(N):null;if(lev)for(let i=0;i<N;i++)if(['building','house','skyscraper','tower','palm'].includes(ADE[m.id[i]]))lev[i]=1;const levantado=lev&&integral(lev,m.w,m.h);
+  // el paisaje sin protagonista: colores y nubes sobre el horizonte
+  if(v.z&&line!=null&&m.sky>.25&&line<.99)for(const ratio of ratios)sizes(ratio,.42,(w,h)=>{for(const hy of[.7,.8,.9])for(let i=0;i<=6;i++){const b={x:(1-w)*i/6,y:line-h*hy,w,h},of=contra?fr(contra.forma.I,b):0;if(of>.004||levantado&&fr(levantado,b)>.01||b.y<0||b.y+h>1)continue;
+      const x0=Math.round(b.x*m.w),x1=Math.round((b.x+w)*m.w),y0=Math.round(b.y*m.h),y1=Math.round(line*m.h);let n=0,no=0,a=0,aa=0,q=0,qq=0;for(let y=y0;y<y1;y+=2)for(let x=x0;x<x1;x+=2){const k=y*m.w+x;if(!m.skyMap[k]){no++;continue}n++;a+=m.L[k];aa+=m.L[k]**2;q+=m.Q[k];qq+=m.Q[k]**2}if(n<20||no>(n+no)*.07)continue;
+      const vida=Math.sqrt(aa/n-(a/n)**2)+Math.sqrt(qq/n-(q/n)**2);push('fondo',b,ratio,En(vida,20,999,.05)*En(fr(m.Ik,b),.55,.92)*(contra?.8:.95),{kind:'punto',name:null})}});
+  // flores, platos y motivos compactos
+  if(['flor','comida','detalle'].includes(site.id)){const o=subs.filter(o=>(o.solid||o.kind==='comida')&&o.w*o.h>.05).sort((a,b)=>b.w*b.h*b.imp-a.w*a.h*a.imp)[0];if(o){const q={...o,name:o.name??(site.id==='flor'?'la flor':'el motivo')};
+    for(const ratio of ratios)sizes(ratio,.4,(w,h)=>{for(const lado of[1,-1])for(const t of[.42,.5]){const x=lado>0?o.x+o.w*t:o.x+o.w*(1-t)-w,y=clamp(o.y+o.h/2-h/2,0,1-h),b={x,y,w,h},alto=o.h/h,ancho=o.w*(1-t)/w;push('mediaF',b,ratio,En(alto,.62,.95)*En(ancho,.3,.62)*.93,q)}
+      if(Math.max(w,h)<.62&&w<o.w*.8&&h<o.h*.8)push('detalle',{x:o.x+(o.w-w)/2,y:o.y+(o.h-h)/2,w,h},ratio,.9,q)})}}
+  // cualquier motivo reconocido: ajustado, con aire alrededor y, si es un vehículo, solo la mitad
+  const uno=v.objs.filter(o=>!o.zona&&o.name&&o.kind!=='punto'&&o.imp>.3&&o.w*o.h>.03)[0],fuera=dentro?[]:[...new Set([v.z?.casa,contra])].filter(o=>o&&!o.forma.toca&&o.w<.8),lista=dentro&&prot.length?prot.slice(0,3):fuera.length?fuera:uno&&site.id!=='grupo'&&!(gente.length>1&&uno.kind==='persona')?[uno]:[];
+  const solo=(b,o)=>dentro?prot.every(q=>q===o||inside(q,b)<.12):o.forma||v.objs.every(q=>q===o||q.kind==='punto'||q.imp<.3||inside(q,b)<.12||inside(o,q)>.6);
+  for(const o of lista)for(const ratio of ratios)sizes(ratio,dentro?.27:.4,(w,h)=>{const f=Math.max(o.w/w,o.h/h);if(f<=1)for(const px of[1/3,.5,2/3])for(const py of[.42,.5,.58]){const b={x:clamp(o.x+o.w/2-w*px,0,1-w),y:clamp(o.y+o.h/2-h*py,0,1-h),w,h};if(inside(o,b)<.985||!solo(b,o))continue;
+        const mx=Math.min(o.x-b.x,b.x+w-o.x-o.w)/w,my=Math.min(o.y-b.y,(o.forma?1:b.y+h-o.y-o.h))/h,ok=Math.min(1,.5+Math.min(mx,my)*12);
+        if(px===.5)push('cerrado',b,ratio,En(f,o.forma?.72:.8,.94)*ok*(o.forma?.97:.86),o,o);else push('aire',b,ratio,En(f,.34,.62)*ok*.88*En(fr(m.Ic,b),.35,1,2),o,o)}
+      if(o.kind==='vehiculo'||o.kind==='planta')for(const lado of[1,-1]){const x=lado>0?o.x+o.w*.48:o.x+o.w*.52-w,b={x,y:clamp(o.y+o.h/2-h/2,0,1-h),w,h};push('mediaF',b,ratio,En(o.h/h,.66,.95)*En(o.w*.52/w,.42,.9)*.85,o,o)}
+      if(dentro&&o.kind==='planta'&&Math.max(w,h)<.5)for(let k=0;k<5;k++){const b={x:o.x+o.w/2-w/2,y:o.y+(o.h-h)*k/4,w,h};if(b.y<o.y)continue;push('detalle',b,ratio,En(fr(o.forma.I,b),.66,1)*.95,o,o)}});
+  // dentro de casa, dos protagonistas completos sin techo ni suelo
+  if(dentro)for(let i=0;i<prot.length;i++)for(let k=i+1;k<prot.length;k++){const a=prot[i],c=prot[k],x=Math.min(a.x,c.x),y=Math.min(a.y,c.y),W=Math.max(a.x+a.w,c.x+c.w)-x,H=Math.max(a.y+a.h,c.y+c.h)-y,[p,q]=a.x+a.w/2<c.x+c.w/2?[a,c]:[c,a],o={x,y,w:W,h:H,name:p.name+' y '+q.name,kind:'pareja',dos:[a,c]};if(Math.min(a.imp,c.imp)<.55)continue;
+    for(const ratio of ratios)sizes(ratio,.4,(w,h)=>{if(w<W||h<H)return;for(const py of[0,.25,.5,.75,1])for(const px of[0,.5,1]){const b={x:clamp(x-(w-W)*px,0,1-w),y:clamp(y-(h-H)*py,0,1-h),w,h};if(b.x>x||b.y>y||b.x+w<x+W||b.y+h<y+H)continue;const mx=Math.min(x-b.x,b.x+w-x-W)/w,my=(y-b.y)/h,f=Math.max(W/w,H/h);push('pareja',b,ratio,En(f,.74,.97)*Math.min(1,.55+Math.min(mx,my)*14),o,o)}})}
+  for(let i=0;i<gente.length;i++)for(let k=i+1;k<gente.length;k++){const a=gente[i],c=gente[k],x=Math.min(a.x,c.x),y=Math.min(a.y,c.y),W=Math.max(a.x+a.w,c.x+c.w)-x,H=Math.max(a.y+a.h,c.y+c.h)-y;if(gente.length<3||W>a.w+c.w+.05||Math.min(a.h,c.h)<Math.max(a.h,c.h)*.7||H<.15)continue;const o={x,y,w:W,h:H,name:'las dos personas',kind:'grupo',dos:[a,c]};
+    for(const ratio of ratios)sizes(ratio,.36,(w,h)=>{const f=Math.max(W/w,H/h);if(f>1)return;const b={x:clamp(x+W/2-w/2,0,1-w),y:clamp(y+H*.5-h*.5,0,1-h),w,h};if(inside(o,b)<.985)return;push('personas',b,ratio,En(f,.76,.93)*Math.min(1,.6+Math.min(y-b.y,b.x+w-x-W,x-b.x)*14),o,o)})}
+  // personas: planos clásicos, cortando solo donde se debe
+  for(const o of gente.filter(o=>o.head&&o.head.h>.07).sort((a,b)=>b.head.h-a.head.h).slice(0,2)){const H=o.head,cx=H.x+H.w/2;for(const[tipo,k,rs]of[['primer',2.5,['4:5','1:1','3:4']],['medio',4.3,['4:5','3:4','3:2']]])for(const ratio of ratios){if(!rs.includes(ratio))continue;const r=RATIO[ratio]/A;for(const z of[.9,1,1.12]){const h=H.h*k*z,w=h*r;if(h>1||w>1||Math.max(w,h)<.34||w<H.w*1.5||o.y+o.h<H.y+h*.8)continue;for(const px of[.5,.4,.6]){const b={x:clamp(cx-w*px,0,1-w),y:clamp(H.y-h*.09,0,1-h),w,h};if(H.y<b.y+.004)continue;push(tipo,b,ratio,(px===.5?.95:.9)*En(Math.abs((cx-b.x)/w-px),0,.05),o,o)}}}}
+  // de cada tipo, las mejores y distintas entre sí
+  const sel=[];for(const t of new Set(out.map(clave))){const l=out.filter(a=>clave(a)===t).sort((a,b)=>b.rule-a.rule),k=[];for(const a of l){if(k.length>=4)break;if(k.some(q=>iou(q.b,a.b)>.72))continue;k.push(a)}sel.push(...k)}
+  return sel};
 // ---------- Búsqueda ----------
 export const analyse=async(views,goal)=>{const vs=[];for(const c of views){vs.push(look(c));await new Promise(r=>setTimeout(r))}
   const site=place(vs);if(goal==='Comida'&&site.id==='detalle')site.id='comida';const all=[];
   const ratios=goal==='Para historias'?['9:16']:Object.keys(RATIO);
-  vs.forEach((v,vi)=>{const A=v.c.width/v.c.height,subs=v.objs.filter(o=>o.imp>.18);
+  vs.forEach((v,vi)=>{const A=v.c.width/v.c.height,subs=v.subs=v.objs.filter(o=>o.imp>.18);
     const so=(v.z?.objs.length?[]:solids(v.m)).filter(s=>!subs.some(o=>iou(o,s)>.35||inside(s,o)>.7));subs.push(...so);for(const p of peaks(v.m))if(!(v.z&&v.m.U[Math.min(v.m.h-1,(p.y+p.h/2)*v.m.h|0)*v.m.w+Math.min(v.m.w-1,(p.x+p.w/2)*v.m.w|0)]>.4)&&!so.some(s=>inside(p,s)>.5))subs.push(p);
     // grupos de personas como un solo sujeto
     const ps=v.objs.filter(o=>o.kind==='persona'&&o.h>.12);if(ps.length>1){const x=Math.min(...ps.map(o=>o.x)),y=Math.min(...ps.map(o=>o.y));subs.push({x,y,w:Math.max(...ps.map(o=>o.x+o.w))-x,h:Math.max(...ps.map(o=>o.y+o.h))-y,name:'el grupo',kind:'grupo',imp:.95})}
@@ -248,24 +355,31 @@ export const analyse=async(views,goal)=>{const vs=[];for(const c of views){vs.pu
   const sharp=Math.min(...vs.map(v=>v.blur));
   for(const a of all){const q=recipe(vs[a.vi],a,site);a.R=q.R;a.fit=q.fit;a.rule=a.score*.7+q.fit*1.1-(q.fit<.3?.6:0)-clamp(vs[a.vi].blur-sharp-.04,0,.4)*5}
   // finalistas variados, y nota del modelo entrenado con fotos valoradas por personas
-  all.sort((a,b)=>b.rule-a.rule);const fin=[];for(const a of all){if(fin.length>=(views.length>1?28:20))break;if(!a.R)continue;if(fin.some(b=>b.vi===a.vi&&b.ratio===a.ratio&&iou(a.b,b.b)>.7)||fin.filter(b=>b.R===a.R).length>4)continue;fin.push(a)}
+  all.sort((a,b)=>b.rule-a.rule);const fin=[];for(const a of all){if(fin.length>=(views.length>1?26:20))break;if(!a.R)continue;if(fin.some(b=>b.vi===a.vi&&b.ratio===a.ratio&&iou(a.b,b.b)>.7)||fin.filter(b=>b.R===a.R).length>4)continue;fin.push(a)}
+  vs.forEach((v,vi)=>fin.push(...vistas(v,vi,ratios,site,v.subs)));
   if(!fin.length)return{scene:SITE[site.id]+'.',move:MOVE[site.id],shots:[],soft:sharp>SOFT};
+  const parte=a=>!a.tipo&&vs[a.vi].z?.interior?vs[a.vi].z.prot.some(o=>{const q=o.forma.I(a.b)/(o.forma.area*vs[a.vi].m.w*vs[a.vi].m.h);return q>.05&&q<.93})||(vs[a.vi].z.prot.length&&!vs[a.vi].z.prot.some(o=>inside(o,a.b)>.9)):!a.tipo&&[...(vs[a.vi].z?.objs||[]),vs[a.vi].z?.casa].filter(Boolean).some(o=>o.imp>.45&&inside(o,a.b)>.04&&(o.x<a.b.x-.02||o.x+o.w>a.b.x+a.b.w+.02||o.y<a.b.y-.02));
+  const asoma=a=>{const v=vs[a.vi];return v.z?v.m.Ia(a.b)/(a.b.w*a.b.h*v.m.w*v.m.h):0},hay=fin.some(a=>asoma(a)>=.004&&a.fit>.5&&a.main?.o.zona);
+  // puntuar cuesta: lo que ya se sabe que no vale no llega al modelo
+  const vale=fin.filter(a=>asoma(a)<.004&&!parte(a)&&(a.tipo||a.fit>.35));if(vale.length>4)fin.splice(0,fin.length,...vale);
   for(let i=0;i<fin.length;i++){const a=fin[i],v=vs[a.vi];a.ae=ai?beauty(v.c,a.b):0;a.blur=blurOf(v.c,v.c.width,v.c.height,a.b);if(i%4===3)await new Promise(r=>setTimeout(r))}
   const mu=fin.reduce((s,a)=>s+a.ae,0)/fin.length,sd=Math.sqrt(fin.reduce((s,a)=>s+(a.ae-mu)**2,0)/fin.length)||1;
   for(const a of fin)a.score=a.rule+.32*clamp((a.ae-mu)/Math.max(sd,.08),-2,2)-clamp(a.blur-sharp-.08,0,.4)*3;
-  const pick=[],top=Math.max(...fin.map(a=>a.score)),good=fin.filter(a=>a.score===top||(a.score>=Math.max(.65,top*.42)&&a.fit>.35)),fea=ugly(good.find(a=>a.score===top));
-  // una alternativa claramente más fea que la mejor, o que parte al protagonista, no aporta nada
-  const parte=a=>(vs[a.vi].z?.objs||[]).some(o=>o.imp>.7&&inside(o,a.b)>.04&&(o.x<a.b.x-.02||o.x+o.w>a.b.x+a.b.w+.02||o.y<a.b.y-.02));
-  for(let i=good.length;i--;)if(good[i].score!==top&&(ugly(good[i])>Math.max(.07,fea+.04)||parte(good[i])))good.splice(i,1);
-  while(pick.length<5){let b=null,bs=-9;for(const a of good){if(pick.includes(a))continue;let s=a.score;for(const p of pick){if(p.vi===a.vi){const q=iou(p.b,a.b);s-=q*1.5+(q>.62||(p.R===a.R&&q>.35)?9:0)}if(p.ratio===a.ratio)s-=.12;if(p.type===a.type)s-=.14;if(p.main&&a.main&&p.main.o===a.main.o)s-=.12;if(p.R===a.R)s-=.6}if(s>bs){bs=s;b=a}}
-    if(!b||bs<-4)break;pick.push(b)}
+  // fuera lo que deja asomar algo por el borde, siempre que haya alternativas limpias
+  const limpias=fin.filter(a=>asoma(a)<.004&&!(vs[a.vi].z?.interior&&parte(a))&&(a.tipo||a.fit>.35)&&a.score>.6),sucias=limpias.length&&hay;
+  const pool=limpias.length?limpias:fin,pick=[],top=Math.max(...pool.map(a=>a.score)),good=pool.filter(a=>a.score===top||(a.score>=Math.max(.6,top*.4)&&a.fit>.35)),fea=ugly(good.find(a=>a.score===top));
+  // una alternativa claramente más fea que la mejor, o que parte al protagonista sin querer, no aporta nada
+  for(let i=good.length;i--;)if((ugly(good[i])>Math.max(.07,fea+(vs[good[i].vi].z?.interior?.12:.04))||parte(good[i]))&&good.length>1)good.splice(i,1);
+  // variedad: primero una de cada tipo de foto; repetir tipo solo si enseña otra cosa
+  const tipo=clave;while(pick.length<8){let b=null,bs=-9;for(const a of good){if(pick.includes(a))continue;let s=a.score;for(const p of pick){if(p.vi===a.vi){const q=iou(p.b,a.b),same=tipo(p)===tipo(a);if(q>(same?.3:p.tipo||a.tipo?.68:.62))s-=9;s-=q*.8}if(tipo(p)===tipo(a))s-=a.tipo?9:.7;if(p.tipo&&p.tipo===a.tipo)s-=.2;if(p.ratio===a.ratio)s-=.08;if(p.type===a.type)s-=.08}if(s>bs){bs=s;b=a}}
+    if(!b||bs<(pick.length<5?-.6:0))break;pick.push(b)}
   // último retoque: desplazar el encuadre lo justo para sacar lo que asoma, sin tocar al protagonista
-  for(const a of pick){const v=vs[a.vi],o=a.main?.o;if(!v.z||!o?.zona)continue;const I=v.m.Ia,b=a.b;let best=b,m0=I(b);if(!m0)continue;const keep=m0*.75;for(const x of[o.x-.008,o.x-.025,o.x+o.w+.008-b.w,o.x+o.w+.025-b.w]){if(x<0||x+b.w>1||Math.abs(x-b.x)>.09||x>o.x||x+b.w<o.x+o.w)continue;const c={...b,x},q=I(c);if(q<keep&&q<m0){m0=q;best=c}}a.b=best}
-  pick.sort((a,b)=>b.score-a.score);
+  for(const a of pick){const v=vs[a.vi],o=a.main?.o;if(!v.z||!o?.zona||a.tipo)continue;const I=v.m.Ia,b=a.b;let best=b,m0=I(b);if(!m0)continue;const keep=m0*.75;for(const x of[o.x-.008,o.x-.025,o.x+o.w+.008-b.w,o.x+o.w+.025-b.w]){if(x<0||x+b.w>1||Math.abs(x-b.x)>.09||x>o.x||x+b.w<o.x+o.w)continue;const c={...b,x},q=I(c);if(q<keep&&q<m0){m0=q;best=c}}a.b=best}
+  pick.sort((a,b)=>b.score-(b.resta||0)-a.score+(a.resta||0));
   const lead=pick[0],L0=light(vs[lead.vi].m,lead.main?.o.kind!=='punto'?lead.main?.o:null),used={};
-  const shots=pick.map(j=>{const v=vs[j.vi],R=j.R,L=light(v.m,j.main&&j.main.o.kind!=='punto'?j.main.o:null),A=v.c.width/v.c.height;let t=R.n.replace('{s}',j.main?.o.name?.replace(/^(el|la) /,'')||'árbol');t=t[0].toUpperCase()+t.slice(1);if(used[t])t+=RATIO[j.ratio]>1?', en horizontal':RATIO[j.ratio]<1?', en vertical':', en cuadrado';for(let n=2,b=t;used[t];n++)t=b+' '+n;used[t]=1;
-    const tips=[R.how],fuera=v.z&&v.m.Iu(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.2?Object.entries(v.z.name).filter(q=>q[1]>.02&&(q[0]==='lo que asoma por el borde'?v.m.Ia(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.004:q[0]==='la zona en sombra'||q[0]==='los objetos sueltos'?v.m.Iu(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.05:v.m.cosa(q[0])(j.b,v.m.w,v.m.h)<.05)).sort((a,b)=>b[1]-a[1]).slice(0,2).map(q=>q[0]):[];if(fuera.length)tips.push('deja fuera '+fuera.join(' y '));if(A<1&&RATIO[j.ratio]>=1.5)tips.push('gira el móvil en horizontal');if(LUZ[L.id]&&R.n!=='Silueta')tips.push(LUZ[L.id]);
-    return{view:j.vi+1,title:t,angle:R.ang+'. '+PLANO[j.type][0].toUpperCase()+PLANO[j.type].slice(1),ratio:j.ratio,x:j.b.x*100,y:j.b.y*100,w:j.b.w*100,h:j.b.h*100,how:tips.join('; ')+'.',why:R.why+'.',avoid:R.no,score:j.score,fit:j.fit,ae:j.ae}});
+  const shots=pick.map(j=>{const v=vs[j.vi],R=j.R,L=light(v.m,j.main&&j.main.o.kind!=='punto'?j.main.o:null),A=v.c.width/v.c.height;const nom=j.main?.o.name||'el motivo',fem=/^la /.test(nom),lim=s=>s.replace('{M}',fem?'Media':'Medio').replace('{el}',nom);let t=lim(R.n).replace('{s}',j.main?.o.name?.replace(/^(el|la) /,'')||'árbol');if(nom==='el motivo')t={'Medio motivo':'A la mitad','Detalle de motivo':'Detalle','motivo de cerca':'De cerca','motivo con aire':'Con aire'}[t]??t;t=t[0].toUpperCase()+t.slice(1);if(used[t])t+=RATIO[j.ratio]>1?', en horizontal':RATIO[j.ratio]<1?', en vertical':', en cuadrado';for(let n=2,b=t;used[t];n++)t=b+' '+n;used[t]=1;
+    const tips=[lim(R.how)],fuera=v.z&&v.m.Iu(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.2?Object.entries(v.z.name).filter(q=>q[1]>.02&&(q[0]==='lo que asoma por el borde'?v.m.Ia(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.004:q[0]==='la zona en sombra'||q[0]==='los objetos sueltos'?v.m.Iu(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.05:v.m.cosa(q[0])(j.b,v.m.w,v.m.h)<.05)).sort((a,b)=>b[1]-a[1]).slice(0,2).map(q=>q[0]):[];if(fuera.length)tips.push('deja fuera '+fuera.join(' y '));if(A<1&&RATIO[j.ratio]>=1.5)tips.push('gira el móvil en horizontal');if(LUZ[L.id]&&R.n!=='Silueta')tips.push(LUZ[L.id]);
+    return{view:j.vi+1,title:t,angle:R.ang+'. '+PLANO[j.type][0].toUpperCase()+PLANO[j.type].slice(1),ratio:j.ratio,x:j.b.x*100,y:j.b.y*100,w:j.b.w*100,h:j.b.h*100,how:tips.join('; ')+'.',why:R.why+'.',avoid:R.no,tipo:j.tipo,score:j.score,fit:j.fit,ae:j.ae}});
   const sub=vs[lead.vi].objs[0];
-  return{scene:`${SITE[site.id]}${sub&&sub.imp>.4&&!['retrato','grupo'].includes(site.id)?', con '+(sub.kind==='persona'?'gente':sub.name):''}; ${L0.txt}.`,move:molesta(vs[lead.vi],lead)||MOVE[site.id],shots,soft:sharp>SOFT,debug:{site,votes:vs.map(v=>v.vote),fea:pick.map(a=>+ugly(a).toFixed(3)),objs:vs.map(v=>v.objs.map(o=>o.name)),hz:vs.map(v=>v.m.hz),n:all.length,blur:vs.map(v=>+v.blur.toFixed(3))}}};
-export{PLACE,beauty,look};
+  return{scene:`${SITE[site.id]}${sub&&sub.imp>.4&&sub.name!=='el motivo'&&!['retrato','grupo'].includes(site.id)?', con '+(sub.kind==='persona'?'gente':sub.name):''}; ${L0.txt}.`,move:(sucias?'da un paso adelante o a un lado para librarte de lo que asoma por los bordes, y podrás sacar también el plano entero.':pick.length<3&&lead.main?.o.name&&lead.main.o.w*lead.main.o.h>.3?'aléjate un par de pasos y vuelve a escanear: con más sitio alrededor saldrán más fotos distintas.':molesta(vs[lead.vi],lead))||MOVE[site.id],shots,soft:sharp>SOFT,debug:{site,votes:vs.map(v=>v.vote),fea:pick.map(a=>+ugly(a).toFixed(3)),objs:vs.map(v=>v.objs.map(o=>o.name)),hz:vs.map(v=>v.m.hz),n:all.length,blur:vs.map(v=>+v.blur.toFixed(3))}}};
+export{PLACE,beauty,look,ADE};
