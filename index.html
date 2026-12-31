@@ -147,7 +147,7 @@ const GOALS=['Sorpréndeme','Personas','Paisaje','Arquitectura','Comida','Detall
 let goal=GOALS[0]; try{const g=localStorage.getItem('goal'); if(GOALS.includes(g))goal=g}catch{}
 let views=[],best=true,tourLoop=0,mode='home',stream=null,wantCam=false,shots=[],sel=0,ctl=null,ref=null,track=null,loop=0,shotBlob=null,opening=false;
 // Modelos: se descargan una vez y quedan guardados para usarlos sin conexión
-let pct=0,state='carga';const paintLoad=()=>{const t=state==='carga'?`Preparando la primera vez: ${Math.round(pct*100)} % de 27 MB`:state==='listo'?'Tus fotos no salen del móvil':'No se ha podido cargar el reconocimiento de objetos. Con conexión, recarga la página.';$('ready').textContent=t;if(mode==='busy'&&state==='carga')$('busyTxt').textContent=t};
+let pct=0,state='carga';const paintLoad=()=>{const t=state==='carga'?`Preparando la primera vez: ${Math.round(pct*100)} % de 31 MB`:state==='listo'?'Tus fotos no salen del móvil':'No se ha podido cargar el reconocimiento de objetos. Con conexión, recarga la página.';$('ready').textContent=t;if(mode==='busy'&&state==='carga')$('busyTxt').textContent=t};
 const loadEye=()=>{state='carga';return(eye?eye.load(p=>{pct=p;paintLoad()}):Promise.reject()).then(()=>state='listo',()=>state='fallo').then(paintLoad)};
 let eyeReady=loadEye();
 const goalsUI=()=>{$('goals').replaceChildren(...GOALS.map(g=>{const b=document.createElement('button');b.textContent=g;b.setAttribute('aria-pressed',g===goal);

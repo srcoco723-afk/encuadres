@@ -4,3 +4,7 @@ https://www.apache.org/licenses/LICENSE-2.0
 nima.tflite: NIMA estético (MobileNet), Copyright 2018 idealo internet GmbH, Apache 2.0.
 https://github.com/idealo/image-quality-assessment
 Modificado: convertido de Keras a TensorFlow Lite (float16) con metadatos.
+
+zonas.tflite: DeepLab v3+ MobileNetV2 entrenado con ADE20K, de Google (TensorFlow Models), Apache 2.0.
+https://github.com/tensorflow/models/tree/master/research/deeplab
+Modificado: entrada de 321 px, salida con la clase de cada punto y conversión a TensorFlow Lite (float16).
