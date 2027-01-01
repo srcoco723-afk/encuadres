@@ -265,8 +265,9 @@ const mirror=(m,b,vert)=>{const x0=Math.round(b.x*m.w),y0=Math.round(b.y*m.h),w=
   for(let y=0;y<(vert?h>>1:h);y+=2)for(let x=0;x<(vert?w:w>>1);x+=2){const u=m.L[(y0+y)*m.w+x0+x],v=vert?m.L[(y0+h-1-y)*m.w+x0+x]:m.L[(y0+y)*m.w+x0+w-1-x];if(u===undefined||v===undefined)continue;n++;a+=u;c+=v;aa+=u*u;cc+=v*v;ac+=u*v}
   return(ac-a*c/n)/Math.sqrt((aa-a*a/n)*(cc-c*c/n)+1e-6)};
 const LIKE={persona:'retrato',grupo:'grupo',animal:'animal',arbol:'arbol',torre:'edificio'};
-const recipe=(v,j,site)=>{const m=v.m,b=j.b,n=b.w*b.h*m.w*m.h,q=j.main,eb=m.Ie(b)||1;
-  const f={type:j.type,ar:RATIO[j.ratio],k:q?.o.kind??null,px:q?.px??.5,py:q?.py??.5,fill:q?.fill??0,hy:j.hy,sky:m.Ik(b)/n,calm:m.Ic(b)/n,fg:clamp(m.Ie({...b,y:b.y+b.h*2/3,h:b.h/3})/eb,0,1),sym:mirror(m,b),symv:mirror(m,b,1),light:light(m,q&&q.o.kind!=='punto'?q.o:null).id};
+const PISO=new Set(['sidewalk','road','floor','earth','path','grass','field','dirt','stairs','stairway','land','sand']);
+const recipe=(v,j,site)=>{const m=v.m;if(m.seg&&!m.Iz){const k=ADE.indexOf('sky'),z=new Uint8Array(m.w*m.h);for(let i=0;i<z.length;i++)z[i]=m.seg[i]===k?1:0;m.Iz=integral(z,m.w,m.h);for(let i=0;i<z.length;i++)z[i]=PISO.has(ADE[m.seg[i]])?1:0;m.Ip=integral(z,m.w,m.h)}const b=j.b,n=b.w*b.h*m.w*m.h,q=j.main,eb=m.Ie(b)||1;
+  const f={type:j.type,ar:RATIO[j.ratio],k:q?.o.kind??null,px:q?.px??.5,py:q?.py??.5,fill:q?.fill??0,hy:j.hy,sky:(m.Iz||m.Ik)(b)/n,suelo:m.Ip?m.Ip(b)/n:0,calm:m.Ic(b)/n,fg:clamp(m.Ie({...b,y:b.y+b.h*2/3,h:b.h/3})/eb,0,1),sym:mirror(m,b),symv:mirror(m,b,1),light:light(m,q&&q.o.kind!=='punto'?q.o:null).id};
   let best={fit:0,R:null};for(const s of new Set([site.id,LIKE[f.k]].filter(Boolean)))for(const R of GUIA[s]){if(!R.t.includes(f.type))continue;const p=R.r.split(' ').indexOf(j.ratio),fit=R.si(f)*(p<0?.72:1-p*.04);if(fit>best.fit)best={fit,R}}
   return best};
 const judge=(v,b,ratio,site,goal,subs)=>{const m=v.m,why={},R=RULE[site.id],size=Math.max(b.w,b.h),area=b.w*b.h;
@@ -354,6 +355,17 @@ const vistas=(v,vi,ratios,site,subs,floja)=>{const m=v.m,A=v.c.width/v.c.height,
   if(v.z&&line!=null&&m.sky>.25&&line<.99)for(const ratio of ratios)sizes(ratio,.42,(w,h)=>{for(const hy of[.7,.8,.9])for(let i=0;i<=6;i++){const b={x:(1-w)*i/6,y:line-h*hy,w,h},of=contra?fr(contra.forma.I,b):0;if(of>.004||levantado&&fr(levantado,b)>.01||b.y<0||b.y+h>1)continue;
       const x0=Math.round(b.x*m.w),x1=Math.round((b.x+w)*m.w),y0=Math.round(b.y*m.h),y1=Math.round(line*m.h);let n=0,no=0,a=0,aa=0,q=0,qq=0;for(let y=y0;y<y1;y+=2)for(let x=x0;x<x1;x+=2){const k=y*m.w+x;if(!m.skyMap[k]){no++;continue}n++;a+=m.L[k];aa+=m.L[k]**2;q+=m.Q[k];qq+=m.Q[k]**2}if(n<20||no>(n+no)*.07)continue;
       const vida=Math.sqrt(aa/n-(a/n)**2)+Math.sqrt(qq/n-(q/n)**2);push('fondo',b,ratio,En(vida,20,999,.05)*En(fr(m.Ik,b),.55,.92)*(contra?.8:.95),{kind:'punto',name:null})}});
+  // edificios: la línea del tejado cruza la foto de lado a lado, con cielo encima y fachada debajo
+  const PIEDRA=['building','house','skyscraper','wall','windowpane','door','column','tower'],SUELO=['sidewalk','road','floor','earth','path','grass','field','car','fence','dirt','stairs','bench'];
+  if(!dentro&&['edificio','calle','paisaje','costa','montana'].includes(site.id)&&m.seg&&m.part&&PIEDRA.reduce((s,k)=>s+(m.part[k]||0),0)>.22&&(m.part.sky||0)>.1){const W=m.w,Hh=m.h,SK=ADE.indexOf('sky'),top=new Float32Array(W).fill(-1),su=new Uint8Array(N);
+    for(let i=0;i<N;i++)if(SUELO.includes(ADE[m.seg[i]]))su[i]=1;const Su=integral(su,W,Hh),cielo=new Uint8Array(N);for(let i=0;i<N;i++)cielo[i]=m.seg[i]===SK?1:0;const Sk=integral(cielo,W,Hh);
+    for(let x=0;x<W;x++){let y=0;while(y<Hh&&m.seg[y*W+x]!==SK&&y<Hh*.1)y++;if(y>=Hh*.1)continue;while(y<Hh&&m.seg[y*W+x]===SK)y++;if(y<Hh&&PIEDRA.includes(ADE[m.seg[y*W+x]]))top[x]=y/Hh}
+    const q={name:'el edificio',kind:'edificio'};for(const ratio of ratios)sizes(ratio,.45,(w,h)=>{for(let i=0;i<=8;i++){const x=(1-w)*i/8,a=Math.round(x*W),z=Math.min(W,Math.round((x+w)*W));let n=0,mi=1,ma=0,izq=0,der=0,ni=0,nd=0,salto=0,ult=-1;
+        for(let c=a;c<z;c++){const t=top[c];if(t<0)continue;n++;mi=Math.min(mi,t);ma=Math.max(ma,t);if(ult>=0&&Math.abs(t-ult)>.05)salto++;ult=t;if(c<a+(z-a)*.25){izq+=t;ni++}if(c>z-(z-a)*.25){der+=t;nd++}}
+        if(n<(z-a)*.92||!ni||!nd)continue;const sube=Math.abs(izq/ni-der/nd)/h,lin=(izq/ni+der/nd)/2;
+        for(let k=0;k<7;k++){const y=lin-h*(.3+k*.06),b={x,y,w,h};if(y<0||y+h>1||mi<y+h*.08||ma>y+h*.9)continue;const su_=fr(Su,b),ci=fr(Sk,b);if(su_>.012)continue;push('tejado',b,ratio,En(ci,.34,.62)*En(sube,.16,.55)*En(su_,0,.015,8)*(salto>2?.75:1)*(.74+.25*Math.max(w,h)),q)}}})
+    // y la fachada sola: ventanas que se repiten, sin cielo ni suelo
+    const pi=new Uint8Array(N);for(let i=0;i<N;i++)if(PIEDRA.includes(ADE[m.seg[i]]))pi[i]=1;const Pi=integral(pi,W,Hh);for(const ratio of ratios)sizes(ratio,.36,(w,h)=>{for(let i=0;i<=8;i++)for(let k=0;k<=8;k++){const b={x:(1-w)*i/8,y:(1-h)*k/8,w,h};if(fr(Pi,b)<.985)continue;const d=fr(m.Ie,b);push('fachada',b,ratio,En(d,14,60,.05)*En(w*h,.16,.5)*.72,q)}})}
   // flores, platos y motivos compactos
   if(['flor','comida','detalle'].includes(site.id)){const o=subs.filter(o=>(o.solid||o.kind==='comida')&&o.w*o.h>.05).sort((a,b)=>b.w*b.h*b.imp-a.w*a.h*a.imp)[0];if(o){const q={...o,name:o.name??(site.id==='flor'?'la flor':'el motivo')};
     for(const ratio of ratios)sizes(ratio,.4,(w,h)=>{for(const lado of[1,-1])for(const t of[.42,.5]){const x=lado>0?o.x+o.w*t:o.x+o.w*(1-t)-w,y=clamp(o.y+o.h/2-h/2,0,1-h),b={x,y,w,h},alto=o.h/h,ancho=o.w*(1-t)/w;push('mediaF',b,ratio,En(alto,.62,.95)*En(ancho,.3,.62)*.93,q)}
@@ -388,8 +400,70 @@ const vistas=(v,vi,ratios,site,subs,floja)=>{const m=v.m,A=v.c.width/v.c.height,
   // de cada tipo, las mejores y distintas entre sí
   const sel=[];for(const t of new Set(out.map(clave))){const l=out.filter(a=>clave(a)===t).sort((a,b)=>b.rule-a.rule),k=[];for(const a of l){if(k.length>=4)break;if(k.some(q=>iou(q.b,a.b)>.72))continue;k.push(a)}sel.push(...k)}
   return sel};
+// ---------- Fotos a través de una ventana ----------
+// marco, persiana o canto de la puerta: una masa oscura y lisa pegada al borde, de cantos rectos, con la escena mucho más clara detrás
+const ensancha=(A,w,h,r)=>{const o=A.slice();for(let i=0;i<A.length;i++)if(A[i]){const x=i%w,y=i/w|0;for(let v=-r;v<=r;v++)for(let u=-r;u<=r;u++)if(x+u>=0&&x+u<w&&y+v>=0&&y+v<h)o[(y+v)*w+x+u]=1}return o};
+const vale=R=>R&&R.w>=.3&&R.h>=.25&&R.w*R.h>=.12;
+// el mayor rectángulo que no toca lo marcado
+const limpio=(M,w,h)=>{const G=ensancha(M,w,h,3),alto=new Int32Array(w);let R=null,A=0;for(let y=0;y<h;y++){for(let x=0;x<w;x++)alto[x]=G[y*w+x]?0:alto[x]+1;const st=[];for(let x=0;x<=w;x++){const v=x<w?alto[x]:0;let s=x;while(st.length&&st.at(-1)[1]>=v){const[a,t]=st.pop();s=a;const W=x-a,val=W*t*(Math.min(W,t)>Math.min(w,h)*.3?1:.3);if(val>A){A=val;R={x:a/w,y:(y-t+1)/h,w:W/w,h:t/h}}}st.push([s,v])}}return R};
+// cantos rectos, lado a lado: por fuera una franja oscura y lisa hasta el borde de la foto, por dentro la escena
+const cantos=(m,solo,sinAbajo,seguro)=>{const{w,h,L,e}=m,n=w*h,ord=Float32Array.from(L).sort(),p75=ord[n*.75|0],md=a=>a.sort((x,y)=>x-y)[a.length>>1]??0;if(p75<45)return null;const M=new Uint8Array(n);let lados=0;
+  for(const lado of solo?['ab']:sinAbajo?['iz','de','ar']:['iz','de','ar','ab']){const H=lado==='iz'||lado==='de',K=H?h:w,F=H?w:h,at=(k,d)=>lado==='iz'?k*w+d:lado==='de'?k*w+w-1-d:lado==='ar'?d*w+k:(h-1-d)*w+k;let B=null;
+    for(const f of[.85,.7,.55,.4,.27,.17]){const T=Math.min(p75*f,80),C=new Uint16Array(K*(F+1));for(let k=0;k<K;k++)for(let d=0;d<F;d++)C[k*(F+1)+d+1]=C[k*(F+1)+d]+(L[at(k,d)]<T?1:0);
+      const mide=(a,b)=>{let app=0,sal=0,amb=0,cel=0,osc=0,g=0;for(let k=1;k<K-1;k++){const d=Math.round(a+(b-a)*k/(K-1));if(d<3)continue;if(d>F-5)return null;app++;cel+=d-1;osc+=C[k*(F+1)+d-1];const o=(L[at(k,d-2)]+L[at(k,d-3)])/2,i=(L[at(k,d+2)]+L[at(k,d+3)])/2;if(o<T&&i-o>Math.max(13,i*.3)){sal++;g+=Math.min(60,L[at(k,d+1)]-L[at(k,d-2)])}else if(o<T&&i<T)amb++}
+        if(app<K*.4||cel<n*.018||sal<app*.42||sal<K*.25||sal+amb<app*.86||osc<cel*.9)return null;return{a,b,T,v:g+sal*4,cel}};
+      const top=F*.52,lo=-F*.12;for(let a=lo;a<=top;a+=2)for(let b=lo;b<=top;b+=2){if(Math.abs(a-b)>F*.42)continue;const q=mide(a,b);if(q&&(!B||q.v>B.v))B=q}}
+    if(!B)continue;const px=[];for(let k=0;k<K;k++){const d=Math.round(B.a+(B.b-B.a)*k/(K-1));for(let z=0;z<d;z++)px.push(at(k,z))}
+    if(md(px.map(i=>e[i]))>(solo||seguro?9:6))continue;
+    // un suelo o un mar oscuros bajo el horizonte no son un marco
+    if(lado==='ab'&&!solo&&m.seg&&px.filter(i=>TIERRA.has(ADE[m.seg[i]])).length>px.length*.5)continue;
+    // el césped o la tierra en sombra tienen color; el marco no
+    if(lado==='ab'){const P=px.map(i=>m.P[i]),Q=px.map(i=>m.Q[i]),l=md(px.map(i=>L[i]));if(Math.abs(md(P))+Math.abs(md(Q))>Math.max(7,l*.28))continue}
+    if(solo){let c=0,t=0;for(let k=0;k<K;k++){const d=Math.round(B.a+(B.b-B.a)*k/(K-1));for(let z=3;z<12;z++)if(d+z>=0&&d+z<F){const i=at(k,d+z);t++;if(m.seg?CIELO.has(ADE[m.seg[i]]):m.skyMap[i])c++}}
+      if(c>t*.3)continue}
+    for(const i of px)M[i]=1;lados++}
+  if(!lados)return null;if(solo)return{M};const R=limpio(M,w,h);return vale(R)?{...R,M}:null};
+export const marco=m=>{const{w,h,L,e}=m,n=w*h,ord=Float32Array.from(L).sort(),p75=ord[n*.75|0],md=a=>a.sort((x,y)=>x-y)[a.length>>1]??0;if(p75<70)return null;
+  const crece=(A,r)=>ensancha(A,w,h,r);
+  const trozos=A=>{const B=new Uint8Array(n),out=[];for(let s=0;s<n;s++){if(!A[s]||B[s])continue;const st=[s],px=[];B[s]=1;let ar=0,ab=0,iz=0,de=0;while(st.length){const i=st.pop(),x=i%w,y=i/w|0;px.push(i);if(!y)ar++;if(y===h-1)ab++;if(!x)iz++;if(x===w-1)de++;for(const k of[x?i-1:-1,x<w-1?i+1:-1,i-w,i+w])if(k>=0&&k<n&&A[k]&&!B[k]){B[k]=1;st.push(k)}}out.push({px,ar,ab,iz,de})}return out.sort((a,b)=>b.px.length-a.px.length)};
+  for(const f of[.62,.52,.43,.35,.28,.21,.15]){const T=Math.min(p75*f,105);let D=new Uint8Array(n);for(let i=0;i<n;i++)D[i]=L[i]<T?1:0;
+    // se cierran los brillos finos del perfil
+    const no=a=>a.map(v=>v?0:1);D=no(crece(no(crece(D,2)),2));
+    const M=new Uint8Array(n);let hay=false;const T0=trozos(D).filter(t=>t.px.length>n*.015);for(const t of T0)if(t.ar>w*.4||t.iz>h*.45||t.de>h*.45)hay=true;if(!hay)continue;for(const t of T0)if(t.ar>w*.4||t.iz>h*.45||t.de>h*.45||t.ab>w*.6)for(const i of t.px)M[i]=1;
+    const huecos=trozos(no(M)),O=huecos[0];if(!O||O.px.length<n*.15)continue;for(const t of huecos.slice(1))if(t.px.length<n*.1)for(const i of t.px)M[i]=1;
+    const dentro=[],masa=[];let N=0;for(const i of O.px)dentro.push(L[i]);for(let i=0;i<n;i++)if(M[i]){N++;masa.push(i)}const lo=md(dentro),lm=md(masa.map(i=>L[i]));
+    if(N<n*.03||lo<70||lo<lm*2+22||md(masa.map(i=>e[i]))>9)continue;
+    // ventanas, tejas u hojas dentro de la masa: es parte del paisaje, no un marco
+    const V0=crece(no(M),2);let liso=0,rug=0;for(const i of masa)if(!V0[i]){liso++;if(e[i]>22)rug++}if(rug>liso*.2)continue;
+    // el canto: salto fuerte de luz y casi todo en unas pocas rectas
+    const canto=[];let salto=0;const V=new Uint8Array(n);for(const i of O.px)V[i]=1;for(const i of O.px){const x=i%w,y=i/w|0;for(const[u,v]of[[-1,0],[1,0],[0,-1],[0,1]]){const X=x+u,Y=y+v;if(X<0||Y<0||X>=w||Y>=h||V[Y*w+X])continue;canto.push([x,y]);const a=clamp(y-v*3,0,h-1)*w+clamp(x-u*3,0,w-1),b=clamp(y+v*3,0,h-1)*w+clamp(x+u*3,0,w-1);if(L[a]-L[b]>Math.max(28,lo*.22))salto++;break}}
+    if(canto.length<Math.min(w,h)*.5||salto<canto.length*.6)continue;let resto=canto,cubre=0;for(let q=0;q<4&&resto.length>canto.length*.08;q++){let best=0,bt=0,bd=0;for(let t=0;t<60;t++){const c=Math.cos(t*Math.PI/60),s=Math.sin(t*Math.PI/60),H={};for(const[x,y]of resto){const d=Math.round((x*c+y*s)/2);H[d]=(H[d]||0)+1}for(const d in H){const k=H[d]+Math.max(H[+d-1]||0,H[+d+1]||0);if(k>best){best=k;bt=t;bd=+d}}}
+      if(best<Math.min(w,h)*.1)break;const c=Math.cos(bt*Math.PI/60),s=Math.sin(bt*Math.PI/60);resto=resto.filter(([x,y])=>Math.abs(x*c+y*s-bd*2)>3.2);cubre=canto.length-resto.length}
+    if(cubre<canto.length*.72)continue;
+    const R=limpio(M,w,h);if(!vale(R))continue;return{...R,M}}
+  return null};
+const TIERRA=new Set(['sea','water','river','lake','sand','earth','grass','field','mountain','hill','land','road','path','dirt','tree','rock']);
+const CIELO=new Set(['sky','sea','water','river','lake','mountain','hill']);
+const FUERA=['sky','building','house','skyscraper','tower','tree','palm','grass','plant','mountain','hill','sea','water','river','lake','sand','road','sidewalk','earth','path','field','car','bridge','fence','rock','streetlight'];
+const PEGATE='pega el móvil al cristal o abre la ventana, y sube del todo la persiana si la hay: sin marco de por medio tendrás mucho más sitio para encuadrar.';
+const TIERRA_DE=m=>{let n=0,t=0;for(let y=Math.floor(m.h*.93);y<m.h;y++)for(let x=0;x<m.w;x++){t++;if(['grass','field','tree','plant','sand','earth'].includes(ADE[m.seg[y*m.w+x]]))n++}return n>t*.6};
+const prohibe=(v,M)=>{const m=v.m;if(!m.Ia)return;const a=m.Ia,u=m.Iu,I=integral(ensancha(M,m.w,m.h,1),m.w,m.h);m.Ia=b=>a(b)+I(b);m.Iu=b=>Math.min(u(b)+I(b),b.w*b.h*m.w*m.h)};
+// si hay ventana de por medio, la foto es solo lo que se ve por el hueco
+const mira=c=>{const v=look(c);if(v.vote.flor>.15||v.vote.comida>.3)return v;let H={x:0,y:0,w:1,h:1},m=v.m,k=c,hay=false;
+  // se prueba cada forma de ver el marco y se queda la que deja más foto; lo que falte sale en la vuelta siguiente
+  for(let t=0;t<5;t++){let g=null;for(const R of[marco(m),cantos(m,false,false,hay),cantos(m,false,true,hay)].filter(R=>R&&H.w*R.w>=.3&&H.h*R.h>=.25).sort((a,b)=>b.w*b.h-a.w*a.h)){const G={x:H.x+R.x*H.w,y:H.y+R.y*H.h,w:R.w*H.w,h:R.h*H.h};
+      // una persona o un animal oscuros no son un marco
+      if(v.objs.some(o=>{if(!['persona','animal'].includes(o.kind)||(o.p??((v.m.part?.person||0)>.08?1:0))<=.5)return false;if(o.w*o.h>.12&&inside(o,G)<(o.kind==='persona'?.85:.72)&&(G.x>.04)+(G.y>.04)+(G.x+G.w<.96)+(G.y+G.h<.96)<2)return true;let n=0,t=0;for(let y=0;y<m.h;y++)for(let x=0;x<m.w;x++){const X=H.x+(x+.5)/m.w*H.w,Y=H.y+(y+.5)/m.h*H.h;if(X>o.x&&X<o.x+o.w&&Y>o.y&&Y<o.y+o.h){t++;n+=R.M[y*m.w+x]}}return n>t*.3}))continue;g=G;break}
+    if(!g)break;
+    H=g;hay=true;k=document.createElement('canvas');k.width=Math.round(c.width*H.w);k.height=Math.round(c.height*H.h);k.getContext('2d').drawImage(c,H.x*c.width,H.y*c.height,H.w*c.width,H.h*c.height,0,0,k.width,k.height);m=maps(k)}
+  if(!hay){// una franja negra solo por abajo puede ser el marco o un murete en sombra: no entra en ninguna foto
+    const verde=v.m.seg&&TIERRA_DE(v.m),B=!v.z?.interior&&!(v.z&&verde)&&cantos(v.m,true),L=B&&!v.z?limpio(B.M,m.w,m.h):null;if(B)prohibe(v,B.M);
+    if(!vale(L))return v;H=L;k=document.createElement('canvas');k.width=Math.round(c.width*H.w);k.height=Math.round(c.height*H.h);k.getContext('2d').drawImage(c,H.x*c.width,H.y*c.height,H.w*c.width,H.h*c.height,0,0,k.width,k.height)}
+  const q=look(k),P=q.m.part||{};
+  // dentro de casa y con algo bonito a la vista (cuadro, árbol, lámpara) se fotografía eso, no el hueco
+  if(v.z?.interior&&v.z.prot?.length)return v;if(FUERA.reduce((s,x)=>s+(P[x]||0),0)<.3&&!(q.m.mean>55&&(H.x>.04)+(H.y>.04)+(H.x+H.w<.96)+(H.y+H.h<.96)>2)&&(q.z?.interior||q.m.mean<(q.objs.some(o=>['persona','animal'].includes(o.kind)&&o.p>.5)?45:85)))return v;q.hueco=H;const B=cantos(q.m,true);if(B)prohibe(q,B.M);return q};
 // ---------- Búsqueda ----------
-export const analyse=async(views,goal)=>{const vs=[];for(const c of views){vs.push(look(c));await new Promise(r=>setTimeout(r))}
+export const analyse=async(views,goal)=>{const vs=[];for(const c of views){vs.push(mira(c));await new Promise(r=>setTimeout(r))}
   const site=place(vs);if(goal==='Comida'&&site.id==='detalle')site.id='comida';const all=[];
   const ratios=goal==='Para historias'?['9:16']:Object.keys(RATIO);
   vs.forEach((v,vi)=>{const A=v.c.width/v.c.height,subs=v.subs=v.objs.filter(o=>o.imp>.18);
@@ -404,14 +478,18 @@ export const analyse=async(views,goal)=>{const vs=[];for(const c of views){vs.pu
     for(const o of v.z?.objs||[])if(o.imp>.5)for(const ratio of ratios){const r=RATIO[ratio]/A,t=[];for(let h=.3;h<=1;h+=.03){const w=h*r;if(w<Math.max(.3,o.w)||w>1)continue;
       for(const by of[v.z.line-.012,v.z.line-.04,o.y+o.h,o.y+o.h*.85])for(const x of[o.x-.01,o.x-.04,o.x+o.w/2-w/3,o.x+o.w/2-w/2,o.x+o.w/2-w*2/3,o.x+o.w-w+.01]){const b={x:clamp(x,0,1-w),y:clamp(by-h,0,1-h),w,h};if(b.y>o.y-.004||b.x>o.x+.012||b.x+w<o.x+o.w-.012)continue;all.push({b,ratio,vi,...judge(v,b,ratio,site,goal,subs)})}}}});
   const ugly=a=>{const v=vs[a.vi];return v.z?v.m.Iu(a.b)/(a.b.w*a.b.h*v.m.w*v.m.h):0};
+  // una foto de cielo o pared lisos, sin nada dentro, no es una foto
+  const vacia=a=>{const H=vs[a.vi].hueco;if(H&&Math.max(a.b.w*H.w,a.b.h*H.h)<.34)return true;const m=vs[a.vi].m,n=a.b.w*a.b.h*m.w*m.h;return a.tipo==='fondo'&&!m.hz?m.Ic(a.b)>n*.9&&m.Ie(a.b)<n*7:m.Ic(a.b)>n*.985&&m.Ie(a.b)<n*5};
+  for(let i=all.length;i--;)if(vacia(all[i])){all[i]=all.at(-1);all.pop()}
   // elegir la mejor y luego alternativas distintas
   // la guía manda: cada propuesta tiene que encajar en una receta
   const sharp=Math.min(...vs.map(v=>v.blur));
   for(const a of all){const q=recipe(vs[a.vi],a,site);a.R=q.R;a.fit=q.fit;a.rule=a.score*.7+q.fit*1.1-(q.fit<.3?.6:0)-clamp(vs[a.vi].blur-sharp-.04,0,.4)*5}
   // finalistas variados, y nota del modelo entrenado con fotos valoradas por personas
   all.sort((a,b)=>b.rule-a.rule);const fin=[];for(const a of all){if(fin.length>=(views.length>1?26:20))break;if(!a.R)continue;if(fin.some(b=>b.vi===a.vi&&b.ratio===a.ratio&&iou(a.b,b.b)>.7)||fin.filter(b=>b.R===a.R).length>4)continue;fin.push(a)}
-  vs.forEach((v,vi)=>{let l=vistas(v,vi,ratios,site,v.subs);if(!l.length&&v.z?.prot?.length)l=vistas(v,vi,ratios,site,v.subs,true).map(a=>({...a,floja:true}));fin.push(...l)});
-  if(!fin.length)return{scene:SITE[site.id]+'.',move:MOVE[site.id],shots:[],soft:sharp>SOFT};
+  vs.forEach((v,vi)=>{let l=vistas(v,vi,ratios,site,v.subs);if(!l.length&&v.z?.prot?.length)l=vistas(v,vi,ratios,site,v.subs,true).map(a=>({...a,floja:true}));fin.push(...l.filter(a=>!vacia(a)))});
+  const nada=()=>({scene:SITE[site.id]+'.',move:MOVE[site.id],shots:[],...(vs.some(v=>v.hueco)?{aviso:PEGATE[0].toUpperCase()+PEGATE.slice(1)}:{}),soft:sharp>SOFT});
+  if(!fin.length)return nada();
   const estorba=a=>{const m=vs[a.vi].m,N=a.b.w*a.b.h*m.w*m.h;return!!m.Ih&&(m.Ih(a.b)/N>(a.floja?.06:.004)||vs[a.vi].z.prot.length>0&&m.It(a.b)/N>.22)},parte=a=>!a.tipo&&vs[a.vi].z?.interior&&estorba(a)||(!a.tipo&&vs[a.vi].z?.interior?vs[a.vi].z.prot.some(o=>{const q=o.forma.I(a.b)/(o.forma.area*vs[a.vi].m.w*vs[a.vi].m.h);return q>.05&&(q<.93||!!o.partido)})||(vs[a.vi].z.prot.length&&!vs[a.vi].z.prot.some(o=>inside(o,a.b)>.9)):!a.tipo&&[...(vs[a.vi].z?.objs||[]),vs[a.vi].z?.casa].filter(Boolean).some(o=>o.imp>.45&&inside(o,a.b)>.04&&(o.x<a.b.x-.02||o.x+o.w>a.b.x+a.b.w+.02||o.y<a.b.y-.02)));
   const asoma=a=>{const v=vs[a.vi];return v.z?v.m.Ia(a.b)/(a.b.w*a.b.h*v.m.w*v.m.h):0},hay=fin.some(a=>asoma(a)>=.004&&a.fit>.5&&a.main?.o.zona);
   // puntuar cuesta: lo que ya se sabe que no vale no llega al modelo
@@ -431,10 +509,11 @@ export const analyse=async(views,goal)=>{const vs=[];for(const c of views){vs.pu
   // último retoque: desplazar el encuadre lo justo para sacar lo que asoma, sin tocar al protagonista
   for(const a of pick){const v=vs[a.vi],o=a.main?.o;if(!v.z||!o?.zona||a.tipo)continue;const I=v.m.Ia,b=a.b;let best=b,m0=I(b);if(!m0)continue;const keep=m0*.75;for(const x of[o.x-.008,o.x-.025,o.x+o.w+.008-b.w,o.x+o.w+.025-b.w]){if(x<0||x+b.w>1||Math.abs(x-b.x)>.09||x>o.x||x+b.w<o.x+o.w)continue;const c={...b,x},q=I(c);if(q<keep&&q<m0){m0=q;best=c}}a.b=best}
   pick.sort((a,b)=>b.score-(b.resta||0)-a.score+(a.resta||0));
+  if(!pick.length)return nada();
   const lead=pick[0],L0=light(vs[lead.vi].m,lead.main?.o.kind!=='punto'?lead.main?.o:null),used={};
   const shots=pick.map(j=>{const v=vs[j.vi],R=j.R,L=light(v.m,j.main&&j.main.o.kind!=='punto'?j.main.o:null),A=v.c.width/v.c.height;const nom=j.main?.o.name||'el motivo',fem=/^la /.test(nom),lim=s=>s.replace('{M}',fem?'Media':'Medio').replace('{el}',nom);let t=lim(R.n).replace('{s}',j.main?.o.name?.replace(/^(el|la) /,'')||'árbol');if(nom==='el motivo')t={'Medio motivo':'A la mitad','Detalle de motivo':'Detalle','motivo de cerca':'De cerca','motivo con aire':'Con aire'}[t]??t;t=t[0].toUpperCase()+t.slice(1);if(used[t])t+=RATIO[j.ratio]>1?', en horizontal':RATIO[j.ratio]<1?', en vertical':', en cuadrado';for(let n=2,b=t;used[t];n++)t=b+' '+n;used[t]=1;
-    const tips=[lim(R.how)],fuera=v.z&&v.m.Iu(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.2?Object.entries(v.z.name).filter(q=>q[1]>.02&&(q[0]==='lo que asoma por el borde'?v.m.Ia(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.004:q[0]==='la zona en sombra'||q[0]==='los objetos sueltos'?v.m.Iu(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.05:v.m.cosa(q[0])(j.b,v.m.w,v.m.h)<.05)).sort((a,b)=>b[1]-a[1]).slice(0,2).map(q=>q[0]):[];if(fuera.length)tips.push('deja fuera '+fuera.join(' y '));if(A<1&&RATIO[j.ratio]>=1.5)tips.push('gira el móvil en horizontal');if(LUZ[L.id]&&R.n!=='Silueta')tips.push(LUZ[L.id]);
-    return{view:j.vi+1,title:t,angle:R.ang+'. '+PLANO[j.type][0].toUpperCase()+PLANO[j.type].slice(1),ratio:j.ratio,x:j.b.x*100,y:j.b.y*100,w:j.b.w*100,h:j.b.h*100,how:tips.join('; ')+'.',why:R.why+'.',avoid:R.no,tipo:j.tipo,score:j.score,fit:j.fit,ae:j.ae}});
+    const H=v.hueco||{x:0,y:0,w:1,h:1},tips=[lim(R.how)],fuera=v.z&&v.m.Iu(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.2?Object.entries(v.z.name).filter(q=>q[1]>.02&&(q[0]==='lo que asoma por el borde'?v.m.Ia(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.004:q[0]==='la zona en sombra'||q[0]==='los objetos sueltos'?v.m.Iu(j.b)/(j.b.w*j.b.h*v.m.w*v.m.h)<.05:v.m.cosa(q[0])(j.b,v.m.w,v.m.h)<.05)).sort((a,b)=>b[1]-a[1]).slice(0,2).map(q=>q[0]):[];if(v.hueco)tips.push('deja fuera lo negro de la ventana');else if(fuera.length)tips.push('deja fuera '+fuera.join(' y '));if((v.hueco?views[j.vi].width<views[j.vi].height:A<1)&&RATIO[j.ratio]>=1.5)tips.push('gira el móvil en horizontal');if(LUZ[L.id]&&R.n!=='Silueta')tips.push(LUZ[L.id]);
+    return{view:j.vi+1,title:t,angle:R.ang+'. '+PLANO[j.type][0].toUpperCase()+PLANO[j.type].slice(1),ratio:j.ratio,x:(H.x+j.b.x*H.w)*100,y:(H.y+j.b.y*H.h)*100,w:j.b.w*H.w*100,h:j.b.h*H.h*100,how:tips.join('; ')+'.',why:R.why+'.',avoid:R.no,tipo:j.tipo,score:j.score,fit:j.fit,ae:j.ae}});
   const sub=vs[lead.vi].objs[0];
-  return{scene:`${SITE[site.id]}${sub&&sub.imp>.4&&sub.name!=='el motivo'&&!['retrato','grupo'].includes(site.id)?', con '+(sub.kind==='persona'?'gente':sub.name):''}; ${L0.txt}.`,move:(tapan(vs[lead.vi])||(sucias?'da un paso adelante o a un lado para librarte de lo que asoma por los bordes, y podrás sacar también el plano entero.':pick.length<3&&lead.main?.o.name&&lead.main.o.w*lead.main.o.h>.3?'aléjate un par de pasos y vuelve a escanear: con más sitio alrededor saldrán más fotos distintas.':molesta(vs[lead.vi],lead)))||MOVE[site.id],shots,soft:sharp>SOFT,debug:{site,votes:vs.map(v=>v.vote),fea:pick.map(a=>+ugly(a).toFixed(3)),objs:vs.map(v=>v.objs.map(o=>o.name)),hz:vs.map(v=>v.m.hz),n:all.length,blur:vs.map(v=>+v.blur.toFixed(3))}}};
+  return{scene:`${SITE[site.id]}${sub&&sub.imp>.4&&sub.name!=='el motivo'&&!['retrato','grupo'].includes(site.id)?', con '+(sub.kind==='persona'?'gente':sub.name):''}; ${L0.txt}.`,move:(vs[lead.vi].hueco?PEGATE:tapan(vs[lead.vi])||(sucias?'da un paso adelante o a un lado para librarte de lo que asoma por los bordes, y podrás sacar también el plano entero.':pick.length<3&&lead.main?.o.name&&lead.main.o.w*lead.main.o.h>.3?'aléjate un par de pasos y vuelve a escanear: con más sitio alrededor saldrán más fotos distintas.':molesta(vs[lead.vi],lead)))||MOVE[site.id],shots,soft:sharp>SOFT,debug:{site,votes:vs.map(v=>v.vote),fea:pick.map(a=>+ugly(a).toFixed(3)),objs:vs.map(v=>v.objs.map(o=>o.name)),hz:vs.map(v=>v.m.hz),n:all.length,blur:vs.map(v=>+v.blur.toFixed(3))}}};
 export{PLACE,beauty,look,ADE};
