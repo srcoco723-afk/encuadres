@@ -92,7 +92,7 @@ h1{font-size:clamp(34px,9vw,50px);line-height:1.05;font-weight:600;color:#2b1620
    <label class="pick">Hacer o elegir una foto<input type="file" id="fileHome" accept="image/*"></label>
    <button id="demo">Ver un ejemplo</button>
    <p id="ready" role="status">Tus fotos no salen del móvil</p>
-   <p id="ver">Versión 10</p>
+   <p id="ver">Versión 11</p>
   </div>
  </div>
 </div>
@@ -191,7 +191,7 @@ const snap=c=>{c=c||document.createElement('canvas');c.width=video.videoWidth;c.
 const quick=async(n,extra)=>{const l=extra?[extra]:[];for(let i=0;i<n;i++){if(i)await nextFrame();if(!stream||!video.videoWidth)break;l.push(snap())}
  $('flash').classList.remove('on');void $('flash').offsetWidth;$('flash').classList.add('on');try{navigator.vibrate?.(25)}catch{}return l};
 const sharpest=(l,z)=>{let b=null;for(const c of l){const q=eye?eye.blurOf(c,c.width,c.height,z):0;if(!b||q<b.q)b={c,q}}return b};
-const grab=(src,W,H)=>{const k=Math.min(1,1600/Math.max(W,H));still.width=Math.round(W*k);still.height=Math.round(H*k);still.getContext('2d').drawImage(src,0,0,still.width,still.height)};
+const grab=(src,W,H,R)=>{if(R){const k=Math.min(1,1600/Math.max(W*R.w,H*R.h));still.width=Math.round(W*R.w*k);still.height=Math.round(H*R.h*k);still.getContext('2d').drawImage(src,W*R.x,H*R.y,W*R.w,H*R.h,0,0,still.width,still.height);return}const k=Math.min(1,1600/Math.max(W,H));still.width=Math.round(W*k);still.height=Math.round(H*k);still.getContext('2d').drawImage(src,0,0,still.width,still.height)};
 const blobOf=(c,q)=>new Promise(r=>c.toBlob(r,'image/jpeg',q));
 
 // Ajusta la caja propuesta a su formato exacto y a los bordes de la foto
@@ -287,7 +287,7 @@ const shootFrom=(src,W,H,b)=>{const c=document.createElement('canvas'),r=cropOf(
  if(hw)hwSet(hw.base);clean=c;looksUI();setLook(look);$('shotMsg').textContent=`${c.width} × ${c.height} píxeles`;setMode('shot')};
 const backToResults=()=>{shown=null;setMode('results');more('');show(sel)};
 
-const fromFile=async f=>{if(!f)return;homeMsg('');const u=URL.createObjectURL(f),im=new Image();try{im.src=u;await im.decode();grab(im,im.naturalWidth,im.naturalHeight);analyse()}catch{homeMsg('No se ha podido abrir esa foto. Prueba con otra en JPG o PNG.')}finally{URL.revokeObjectURL(u)}};
+const fromFile=async f=>{if(!f)return;homeMsg('');const u=URL.createObjectURL(f),im=new Image();try{im.src=u;await im.decode();const w=im.naturalWidth,h=im.naturalHeight;grab(im,w,h);const R=eye?.margen?.(still);if(R)grab(im,w,h,R);analyse()}catch{homeMsg('No se ha podido abrir esa foto. Prueba con otra en JPG o PNG.')}finally{URL.revokeObjectURL(u)}};
 $('start').onclick=openCam;
 $('fileHome').onchange=e=>{fromFile(e.target.files[0]);e.target.value=''};
 $('demo').onclick=async()=>{const im=new Image();im.src='data:image/svg+xml,'+encodeURIComponent(scene(0));await im.decode();grab(im,1200,1600);reset();DEMO.forEach(addShot);lore('iScene','El lugar: '+COST.scene);lore('iMove','Aún mejor si te mueves: '+COST.move);more('Escena y encuadres de ejemplo')};
